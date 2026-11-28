@@ -201,6 +201,8 @@
     attributeOperationIds: ['minecraft:add_value', 'minecraft:add_multiplied_base', 'minecraft:add_multiplied_total'],
     // 修饰符生效槽位 / 槽位组 (EquipmentSlotGroup)
     attributeSlotGroups: ['any', 'mainhand', 'offhand', 'hand', 'head', 'chest', 'legs', 'feet', 'armor', 'body', 'saddle'],
+    // data.attribute_modifiers uses VanillaAttributeModifier.Slot; include parser aliases so edits preserve existing configs.
+    vanillaAttributeModifierSlots: ['any', 'hand', 'mainhand', 'main_hand', 'offhand', 'off_hand', 'feet', 'boots', 'boot', 'shoes', 'legs', 'leg', 'leggings', 'chest', 'chestplate', 'head', 'helmet', 'hat', 'armor', 'body', 'saddle'],
     // 套装计数用实际槽位 (EquipmentSetSlot)
     attributeSetSlots: ['mainhand', 'offhand', 'head', 'chest', 'legs', 'feet', 'body', 'saddle'],
     // 伤害规则顶层的原版伤害类型 (wiki attribute/damage-formula 列出的常用值)
@@ -986,11 +988,11 @@
   };
   var WRITTEN_PAGE_UNION = { type: 'union', noTypeKey: true, allowScalar: { type: 'text' }, label: l('页', 'Page'), types: WRITTEN_PAGE_TYPES };
   var ATTR_MOD_FIELDS = [
-    f('type', '属性', 'Attribute', 'text', { hint: l('如 minecraft:max_health', 'e.g. minecraft:max_health') }),
+    f('type', '属性', 'Attribute', 'text', { datalist: 'vanillaAttributes', hint: l('原版属性 ID, 如 minecraft:max_health', 'Vanilla attribute ID, e.g. minecraft:max_health') }),
     f('amount', '数值', 'Amount', 'yamlValue', { hint: l('必填; 固定数字或 CraftEngine Number Format 数字提供器/表达式', 'Required; fixed number or CraftEngine Number Format provider/expression') }),
     f('operation', '操作', 'Operation', 'select', { options: S.constants.vanillaAttributeOperations }),
     f('id', 'ID', 'ID', 'text'),
-    f('slot', '槽位', 'Slot', 'select', { options: S.constants.equipmentSlots }),
+    f('slot', '槽位', 'Slot', 'text', { datalist: 'vanillaAttributeModifierSlots', hint: l('原版属性槽位; 支持 any / hand / armor、mainhand / offhand / head / chest / legs / feet / body / saddle 及其别名', 'Vanilla modifier slot; supports any / hand / armor, mainhand / offhand / head / chest / legs / feet / body / saddle and accepted aliases') }),
   ];
   var FOOD_EFFECT_FIELDS = [
     f('effect', '效果', 'Effect', 'text', { hint: l('如 minecraft:speed', 'e.g. minecraft:speed') }),

@@ -297,6 +297,18 @@ async function main() {
             operation: 'add_multiplied_total',
             id: 'demo:sword/speed',
             slot: 'mainhand'
+          }, {
+            type: 'attack_damage',
+            amount: 2,
+            operation: 'add_value',
+            id: 'demo:sword/damage',
+            slot: 'main_hand'
+          }, {
+            type: 'armor',
+            amount: 1,
+            operation: 'add_value',
+            id: 'demo:sword/armor',
+            slot: 'boots'
           }]
         }
       }
@@ -380,12 +392,24 @@ async function main() {
     document.querySelector('#cee-cancel').click();
 
     select('items');
+    const vanillaType = field('data.attributes.0.type');
     const vanillaModifier = field('data.attributes.0.operation');
     const vanillaAmount = field('data.attributes.0.amount');
+    const vanillaSlot = field('data.attributes.0.slot');
+    const legacyVanillaSlot = field('data.attributes.1.slot');
+    const aliasedVanillaSlot = field('data.attributes.2.slot');
     result.vanillaModifier = {
+      typeList: vanillaType && vanillaType.getAttribute('list'),
+      hasVanillaAttributeSuggestion: !!document.querySelector('#ce-dl-vanillaAttributes option[value="minecraft:future_attribute"]'),
       operation: vanillaModifier && vanillaModifier.value,
       operationChoices: vanillaModifier ? Array.from(vanillaModifier.options).map(option => option.value) : [],
-      amount: vanillaAmount ? jsyaml.load(vanillaAmount.value) : null
+      amount: vanillaAmount ? jsyaml.load(vanillaAmount.value) : null,
+      slotList: vanillaSlot && vanillaSlot.getAttribute('list'),
+      slotValue: vanillaSlot && vanillaSlot.value,
+      legacySlotValue: legacyVanillaSlot && legacyVanillaSlot.value,
+      aliasedSlotValue: aliasedVanillaSlot && aliasedVanillaSlot.value,
+      hasLegacySlotSuggestion: !!document.querySelector('#ce-dl-vanillaAttributeModifierSlots option[value="main_hand"]'),
+      hasSlotAliasSuggestion: !!document.querySelector('#ce-dl-vanillaAttributeModifierSlots option[value="boots"]')
     };
     const modifier = 'settings.attribute_modifiers';
     result.amount = jsyaml.load(field(modifier + '.amount').value);
@@ -401,14 +425,22 @@ async function main() {
   assert.equal(checked.transform, 'value * 2');
   assert.deepEqual(checked.sync, ['add_value', 'value + base']);
   assert.ok(checked.customOperation && checked.customAttribute);
+  assert.equal(checked.vanillaModifier.typeList, 'ce-dl-vanillaAttributes');
+  assert.ok(checked.vanillaModifier.hasVanillaAttributeSuggestion, 'vanilla item modifiers offer game attribute IDs');
   assert.equal(checked.vanillaModifier.operation, 'add_multiplied_total');
   assert.deepEqual(checked.vanillaModifier.operationChoices, ['', 'add_value', 'add_multiplied_base', 'add_multiplied_total']);
   assert.deepEqual(checked.vanillaModifier.amount, { type: 'uniform', min: 0.5, max: 1 }, 'vanilla modifier Number Format values are editable');
+  assert.equal(checked.vanillaModifier.slotList, 'ce-dl-vanillaAttributeModifierSlots');
+  assert.equal(checked.vanillaModifier.slotValue, 'mainhand');
+  assert.equal(checked.vanillaModifier.legacySlotValue, 'main_hand', 'legacy vanilla slot aliases remain visible instead of becoming blank');
+  assert.equal(checked.vanillaModifier.aliasedSlotValue, 'boots', 'accepted vanilla slot aliases remain editable');
+  assert.ok(checked.vanillaModifier.hasLegacySlotSuggestion && checked.vanillaModifier.hasSlotAliasSuggestion);
   assert.deepEqual(checked.attributeChoices, ['demo:base'], 'bare attribute IDs are qualified and the current attribute is excluded');
   assert.deepEqual(checked.potion, ['minecraft:night_vision', '1', false]);
   assert.ok(checked.invalidTier && checked.duplicateTier);
   assert.deepEqual(Object.keys(checked.saved['equipment-set'].guardian.pieces), ['2', '4']);
   assert.equal(checked.saved['equipment-set'].guardian.pieces[2]['potion-effect'].condition.expression, '2');
+  assert.deepEqual(checked.saved.items['demo:sword'].data.attributes.map(modifier => modifier.slot), ['mainhand', 'main_hand', 'boots'], 'visual editing preserves vanilla parser slot aliases');
   assert.equal(checked.damageKey, 'ce-dl-damageTypes');
   assert.equal(checked.damagePicker, 'ce-dl-damageTypes');
   assert.deepEqual(checked.saved['damage-rule']['minecraft:fall'], []);

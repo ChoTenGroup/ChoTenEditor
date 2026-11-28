@@ -4851,6 +4851,10 @@
         (parsed._isConfig ? '' :
           '<button class="cv-btn cv-btn-danger ce-rm-btn" data-action="ce-delete-entry">' + _escHtml(_t('craftengine.deleteEntry')) + '</button>') +
         '</div></div>' +
+        '<div class="ce-entry-search">' +
+        '<input class="ce-input ce-entry-search-input" type="search" placeholder="' + _escHtml(_tf('craftengine.entrySearchPlaceholder', 'Search entry settings…')) + '" aria-label="' + _escHtml(_tf('craftengine.entrySearchPlaceholder', 'Search entry settings…')) + '" autocomplete="off">' +
+        '<span class="ce-entry-search-status" aria-live="polite"></span>' +
+        '</div>' +
         '<div class="ce-form-body">' + _renderEntryForm(section, entry, ui.formTab, ui.evKey) + '</div>';
     } else if (section && section.entries.length === 0) {
       mainHtml = '<div class="ce-empty">' + _escHtml(_t('craftengine.emptySection')) + '</div>';
@@ -5218,6 +5222,190 @@
     }
     _setNested(entry.data, path, '');
     _sfMarkDirty(_sfLastParsed);
+  }
+
+  // Entry-form search: filter across the entry's main and nested tabs without changing saved values.
+  var _CE_ENTRY_SEARCH_CANDIDATE = '.ce-row, .ce-stack, .ce-field, .ce-sf-rest, .ce-sf-map-row, .ce-sf-list-item, .ce-event-item, .ce-sf-cond-block, .ce-sf-comp-row';
+  function _ceEntrySearchIsCandidate(el) {
+    return !!(el && el.nodeType === 1 && el.matches && el.matches(_CE_ENTRY_SEARCH_CANDIDATE));
+  }
+  function _ceEntrySearchOwnText(root) {
+    var parts = [];
+    var attrs = ['data-ce-field', 'data-ce-field-json', 'data-sf-path', 'data-sf-okey', 'data-sf-idx'];
+    function walk(node) {
+      if (!node) return;
+      if (node.nodeType === 3) {
+        parts.push(node.nodeValue || '');
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      if (node !== root && _ceEntrySearchIsCandidate(node)) return;
+      for (var a = 0; a < attrs.length; a++) {
+        var attr = node.getAttribute(attrs[a]);
+        if (attr) parts.push(attr);
+      }
+      if (node.tagName === 'TEXTAREA') return; // Do not search configured values.
+      if (node.tagName === 'INPUT') {
+        if (node.classList.contains('ce-sf-map-key')) parts.push(node.value || '');
+        return;
+      }
+      if (node.tagName === 'SELECT') {
+        for (var o = 0; o < node.options.length; o++) {
+          parts.push(node.options[o].text || '', node.options[o].value || '');
+        }
+        return;
+      }
+      for (var i = 0; i < node.childNodes.length; i++) walk(node.childNodes[i]);
+    }
+    walk(root);
+    return parts.join(' ').toLocaleLowerCase();
+  }
+  function _ceEntrySearchMatches(text, terms) {
+    for (var i = 0; i < terms.length; i++) {
+      if (text.indexOf(terms[i]) === -1) return false;
+    }
+    return true;
+  }
+  function _ceEntrySearchVisit(root, terms) {
+    var count = 0;
+    for (var i = 0; i < root.children.length; i++) {
+      var child = root.children[i];
+      if (_ceEntrySearchIsCandidate(child)) count += _ceEntrySearchCandidateVisit(child, terms);
+      else count += _ceEntrySearchVisit(child, terms);
+    }
+    root._ceEntrySearchCount = count;
+    return count;
+  }
+  function _ceEntrySearchCandidateVisit(node, terms) {
+    var childCount = _ceEntrySearchVisit(node, terms);
+    var ownMatch = _ceEntrySearchMatches(_ceEntrySearchOwnText(node), terms);
+    var count = childCount || (ownMatch ? 1 : 0);
+    node.classList.toggle('ce-entry-search-hidden', !ownMatch && childCount === 0);
+    node.classList.toggle('ce-entry-search-hit', ownMatch);
+    if (node.tagName === 'DETAILS' && node.classList.contains('ce-sf-collapse') && count > 0) {
+      if (node._ceEntrySearchOriginalOpen === undefined) node._ceEntrySearchOriginalOpen = node.open;
+      node.open = true;
+    }
+    node._ceEntrySearchCount = count;
+    return count;
+  }
+  function _ceEntrySearchSetTab(containerEl, tab) {
+    var ui = containerEl._ceUi;
+    if (ui) ui.formTab = tab;
+    var btns = containerEl.querySelectorAll('[data-action="ce-tab"]');
+    for (var b = 0; b < btns.length; b++) btns[b].classList.toggle('active', btns[b].getAttribute('data-ce-tab') === tab);
+    var panels = containerEl.querySelectorAll('.ce-form-body > .ce-tab-panel[data-ce-tabpanel]');
+    for (var p = 0; p < panels.length; p++) panels[p].classList.toggle('ce-tab-active', panels[p].getAttribute('data-ce-tabpanel') === tab);
+  }
+  function _ceEntrySearchUpdateSubtabs(body, searching) {
+    var widgets = body.querySelectorAll('.ce-sf-subtabs');
+    for (var w = 0; w < widgets.length; w++) {
+      var widget = widgets[w];
+      var btns = widget.querySelectorAll(':scope > .ce-sf-subtab-bar [data-sf-action="subtab"]');
+      var panels = widget.querySelectorAll(':scope > .ce-sf-subtab-panel');
+      var active = null;
+      var activeCount = 0;
+      var firstHit = null;
+      for (var b = 0; b < btns.length; b++) {
+        var btn = btns[b];
+        if (btn._ceEntrySearchLabel === undefined) btn._ceEntrySearchLabel = btn.textContent;
+        var key = btn.getAttribute('data-sf-subtab');
+        var panel = null;
+        for (var p = 0; p < panels.length; p++) {
+          if (panels[p].getAttribute('data-sf-subtabpanel') === key) { panel = panels[p]; break; }
+        }
+        var hits = panel ? (panel._ceEntrySearchCount || 0) : 0;
+        if (searching) {
+          btn.textContent = btn._ceEntrySearchLabel + ' (' + hits + ')';
+          btn.disabled = hits === 0;
+          if (hits > 0 && !firstHit) firstHit = key;
+          if (btn.classList.contains('active')) { active = key; activeCount = hits; }
+        } else {
+          btn.textContent = btn._ceEntrySearchLabel;
+          btn.disabled = false;
+          if (btn.classList.contains('active')) active = key;
+        }
+      }
+      if (searching && activeCount === 0 && firstHit) active = firstHit;
+      if (active) {
+        for (var b2 = 0; b2 < btns.length; b2++) btns[b2].classList.toggle('active', btns[b2].getAttribute('data-sf-subtab') === active);
+        for (var p2 = 0; p2 < panels.length; p2++) panels[p2].classList.toggle('active', panels[p2].getAttribute('data-sf-subtabpanel') === active);
+      }
+    }
+  }
+  function _ceApplyEntrySearch(containerEl, query) {
+    var body = containerEl.querySelector('.ce-form-body');
+    var input = containerEl.querySelector('.ce-entry-search-input');
+    var status = containerEl.querySelector('.ce-entry-search-status');
+    if (!body || !input || !status) return;
+    var normalized = (query || '').trim().toLocaleLowerCase();
+    var terms = normalized ? normalized.split(/\s+/).filter(Boolean) : [];
+    var searching = terms.length > 0;
+    var candidates = body.querySelectorAll(_CE_ENTRY_SEARCH_CANDIDATE);
+    var hidden = body.querySelectorAll('.ce-entry-search-hidden');
+    var hits = body.querySelectorAll('.ce-entry-search-hit');
+    if (!searching) {
+      for (var h = 0; h < hidden.length; h++) hidden[h].classList.remove('ce-entry-search-hidden');
+      for (var m = 0; m < hits.length; m++) hits[m].classList.remove('ce-entry-search-hit');
+      for (var d = 0; d < candidates.length; d++) {
+        var detail = candidates[d];
+        if (detail.tagName === 'DETAILS' && detail._ceEntrySearchOriginalOpen !== undefined) {
+          detail.open = detail._ceEntrySearchOriginalOpen;
+          delete detail._ceEntrySearchOriginalOpen;
+        }
+      }
+      status.textContent = '';
+      _ceEntrySearchUpdateSubtabs(body, false);
+      var currentTab = containerEl._ceUi && containerEl._ceUi.formTab;
+      if (currentTab) _ceEntrySearchSetTab(containerEl, currentTab);
+      var tabBtns = containerEl.querySelectorAll('[data-action="ce-tab"]');
+      for (var tb = 0; tb < tabBtns.length; tb++) {
+        if (tabBtns[tb]._ceEntrySearchLabel !== undefined) tabBtns[tb].textContent = tabBtns[tb]._ceEntrySearchLabel;
+        tabBtns[tb].disabled = false;
+      }
+      return;
+    }
+
+    var panels = body.querySelectorAll(':scope > .ce-tab-panel[data-ce-tabpanel]');
+    var panelCounts = Object.create(null);
+    var commonCount = 0;
+    if (panels.length) {
+      for (var p = 0; p < panels.length; p++) panelCounts[panels[p].getAttribute('data-ce-tabpanel')] = _ceEntrySearchVisit(panels[p], terms);
+      for (var c = 0; c < body.children.length; c++) {
+        var common = body.children[c];
+        if (common.classList.contains('ce-tabs') || common.classList.contains('ce-tab-panel')) continue;
+        commonCount += _ceEntrySearchIsCandidate(common) ? _ceEntrySearchCandidateVisit(common, terms) : _ceEntrySearchVisit(common, terms);
+      }
+      var tabBtns = containerEl.querySelectorAll('[data-action="ce-tab"]');
+      var currentTab = containerEl._ceUi && containerEl._ceUi.formTab;
+      var nextTab = null;
+      for (var b = 0; b < tabBtns.length; b++) {
+        var btn = tabBtns[b];
+        var key = btn.getAttribute('data-ce-tab');
+        var tabCount = (panelCounts[key] || 0) + commonCount;
+        if (btn._ceEntrySearchLabel === undefined) btn._ceEntrySearchLabel = btn.textContent;
+        btn.textContent = btn._ceEntrySearchLabel + ' (' + tabCount + ')';
+        btn.disabled = tabCount === 0;
+        if (key === currentTab && tabCount > 0) nextTab = key;
+        if (!nextTab && tabCount > 0) nextTab = key;
+      }
+      if (nextTab) _ceEntrySearchSetTab(containerEl, nextTab);
+    } else {
+      commonCount = _ceEntrySearchVisit(body, terms);
+    }
+    _ceEntrySearchUpdateSubtabs(body, true);
+    var total = commonCount;
+    Object.keys(panelCounts).forEach(function (key) { total += panelCounts[key]; });
+    status.textContent = total
+      ? _tf('craftengine.entrySearchResults', 'Found {count} matching settings', { count: total })
+      : _tf('craftengine.entrySearchNoResults', 'No matching settings found in this entry');
+    if (total && body.scrollIntoView) {
+      var activePanel = body.querySelector('.ce-tab-panel.ce-tab-active') || body;
+      var activeSubtab = activePanel.querySelector('.ce-sf-subtab-panel.active');
+      var visibleScope = activeSubtab || activePanel;
+      var firstMatch = visibleScope.querySelector('.ce-entry-search-hit:not(.ce-entry-search-hidden)');
+      if (firstMatch && firstMatch.scrollIntoView) firstMatch.scrollIntoView({ block: 'nearest' });
+    }
   }
 
   function _bindEvents(containerEl) {
@@ -5625,6 +5813,9 @@
     containerEl.addEventListener('change', keyChangeHandler);
     containerEl.addEventListener('change', autoSyncHandler);
     containerEl.addEventListener('input', yamlHlHandler);
+    containerEl.addEventListener('input', function (e) {
+      if (e.target && e.target.matches && e.target.matches('.ce-entry-search-input')) _ceApplyEntrySearch(containerEl, e.target.value);
+    });
     containerEl.addEventListener('scroll', yamlScrollHandler, true);
     containerEl._ceClickHandler = clickHandler;
     containerEl._ceChangeHandler = changeHandler;

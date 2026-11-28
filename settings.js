@@ -99,6 +99,8 @@ let aiPromptInfo;
 let bgGrid;
 let bgOpacity;
 let bgOpacityValue;
+let cePanelOpacity;
+let cePanelOpacityValue;
 let bgUploadBtn;
 let bgAppPath = '';
 let bgImages = [];
@@ -137,6 +139,7 @@ const defaultConfig = {
     fontFamily: '',
   },
   autoSync: false,
+  cePanelOpacity: 0.5,
   blockFontSize: '11',
   categoryColors: {
     '实体操作': '#c06262',
@@ -410,6 +413,8 @@ function initializeDOMElements() {
   bgGrid = document.getElementById('bg-grid');
   bgOpacity = document.getElementById('bg-opacity');
   bgOpacityValue = document.getElementById('bg-opacity-value');
+  cePanelOpacity = document.getElementById('ce-panel-opacity');
+  cePanelOpacityValue = document.getElementById('ce-panel-opacity-value');
   bgUploadBtn = document.getElementById('bg-upload-btn');
 
   // 远程设置
@@ -512,7 +517,202 @@ function initTabNavigation() {
   if (saved && document.querySelector('.settings-nav-item[data-tab="' + CSS.escape(saved) + '"]')) {
     switchTab(saved);
   }
+  initSettingsSearch(switchTab);
 }
+
+function initSettingsSearch(switchTab) {
+  const input = document.getElementById('settings-search');
+  const status = document.getElementById('settings-search-status');
+  if (!input || !status) return;
+
+  const panels = Array.from(document.querySelectorAll('.settings-panel'));
+  const navItems = Array.from(document.querySelectorAll('.settings-nav-item'));
+  const candidateSelector = [
+    '.setting-group', '.color-group', '.button-group', '.preset-themes',
+    '.preview-area', '.bg-disclaimer', '.bg-grid', '.bg-opacity-row',
+    '.preview-controls', '.experimental-warning'
+  ].join(',');
+  const entries = Array.from(document.querySelectorAll('.settings-section')).map(section => {
+    let candidates = Array.from(section.querySelectorAll(candidateSelector));
+    candidates = candidates.filter(candidate => {
+      const parentCandidate = candidate.parentElement && candidate.parentElement.closest(candidateSelector);
+      return !parentCandidate || !section.contains(parentCandidate);
+    });
+    if (!candidates.length) {
+      candidates = Array.from(section.children).filter(child => child.tagName !== 'H2');
+    }
+    return {
+      section,
+      heading: section.querySelector(':scope > h2'),
+      panel: section.closest('.settings-panel'),
+      candidates
+    };
+  });
+
+  const panelCounts = Object.create(null);
+  panels.forEach(panel => {
+    panelCounts[panel.dataset.panel] = 0;
+    const empty = document.createElement('div');
+    empty.className = 'settings-search-panel-empty';
+    empty.textContent = I18N.t('settings.searchPanelNoResults');
+    empty.hidden = true;
+    panel.insertBefore(empty, panel.firstChild);
+    panel._settingsSearchEmpty = empty;
+  });
+
+  navItems.forEach(button => {
+    const badge = document.createElement('span');
+    badge.className = 'settings-nav-search-count';
+    badge.hidden = true;
+    button.appendChild(badge);
+    button._settingsSearchBadge = badge;
+  });
+
+  function searchableText(root) {
+    const values = [root.textContent || ''];
+    const attrSelector = '[placeholder], [title], [aria-label], [data-tip]';
+    const addAttributes = element => {
+      ['placeholder', 'title', 'aria-label', 'data-tip'].forEach(attr => {
+        const value = element.getAttribute(attr);
+        if (value) values.push(value);
+      });
+    };
+    if (root.matches && root.matches(attrSelector)) addAttributes(root);
+    root.querySelectorAll(attrSelector).forEach(addAttributes);
+    root.querySelectorAll('option').forEach(option => values.push(option.textContent || ''));
+    return values.join(' ').toLocaleLowerCase();
+  }
+
+  function matches(root, terms) {
+    const haystack = searchableText(root);
+    return terms.every(term => haystack.includes(term.toLocaleLowerCase()));
+  }
+
+  function clearHighlights(root) {
+    root.querySelectorAll('mark.settings-search-hit').forEach(mark => {
+      mark.replaceWith(document.createTextNode(mark.textContent || ''));
+    });
+    root.normalize();
+  }
+
+  function escapeRegExp(value) {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function highlightText(root, terms) {
+    if (!root || !terms.length) return;
+    const sortedTerms = terms.slice().sort((a, b) => b.length - a.length);
+    const pattern = new RegExp('(' + sortedTerms.map(escapeRegExp).join('|') + ')', 'gi');
+    const walker = document.createTreeWalker(root, 4);
+    const textNodes = [];
+    let node;
+    while ((node = walker.nextNode())) {
+      const parent = node.parentElement;
+      if (!parent || parent.closest('script, style, textarea, option, mark.settings-search-hit')) continue;
+      if (pattern.test(node.nodeValue)) {
+        textNodes.push(node);
+        pattern.lastIndex = 0;
+      }
+    }
+    textNodes.forEach(textNode => {
+      const text = textNode.nodeValue;
+      const fragment = document.createDocumentFragment();
+      let lastIndex = 0;
+      let match;
+      pattern.lastIndex = 0;
+      while ((match = pattern.exec(text))) {
+        if (match.index > lastIndex) fragment.appendChild(document.createTextNode(text.slice(lastIndex, match.index)));
+        const mark = document.createElement('mark');
+        mark.className = 'settings-search-hit';
+        mark.textContent = match[0];
+        fragment.appendChild(mark);
+        lastIndex = pattern.lastIndex;
+      }
+      if (lastIndex < text.length) fragment.appendChild(document.createTextNode(text.slice(lastIndex)));
+      textNode.replaceWith(fragment);
+    });
+  }
+
+  function updateSearch() {
+    const terms = input.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    const hasQuery = terms.length > 0;
+    Object.keys(panelCounts).forEach(tab => { panelCounts[tab] = 0; });
+
+    entries.forEach(entry => {
+      clearHighlights(entry.section);
+      entry.section.classList.remove('settings-search-hidden', 'settings-search-title-match');
+
+      const titleMatch = hasQuery && entry.heading && matches(entry.heading, terms);
+      if (titleMatch) {
+        entry.section.classList.add('settings-search-title-match');
+        highlightText(entry.heading, terms);
+      }
+
+      let candidateMatches = 0;
+      entry.candidates.forEach(candidate => {
+        candidate.classList.remove('settings-search-hidden', 'settings-search-match');
+        const matched = hasQuery && matches(candidate, terms);
+        if (matched) {
+          candidateMatches++;
+          candidate.classList.add('settings-search-match');
+          highlightText(candidate, terms);
+        } else if (hasQuery && !titleMatch) {
+          candidate.classList.add('settings-search-hidden');
+        }
+      });
+
+      if (hasQuery && !titleMatch && candidateMatches === 0) {
+        entry.section.classList.add('settings-search-hidden');
+      }
+      if (hasQuery && entry.panel) {
+        const count = candidateMatches || (titleMatch ? 1 : 0);
+        panelCounts[entry.panel.dataset.panel] += count;
+      }
+    });
+
+    const total = Object.keys(panelCounts).reduce((sum, tab) => sum + panelCounts[tab], 0);
+    navItems.forEach(button => {
+      const count = panelCounts[button.dataset.tab] || 0;
+      const badge = button._settingsSearchBadge;
+      badge.textContent = String(count);
+      badge.hidden = !hasQuery || count === 0;
+    });
+    panels.forEach(panel => {
+      panel._settingsSearchEmpty.hidden = !hasQuery || (panelCounts[panel.dataset.panel] || 0) > 0;
+    });
+
+    status.textContent = !hasQuery ? '' : total
+      ? I18N.t('settings.searchResults', { count: total })
+      : I18N.t('settings.searchNoResults');
+
+    if (!hasQuery) return;
+
+    let activePanel = document.querySelector('.settings-panel.active');
+    if (!activePanel || !panelCounts[activePanel.dataset.panel]) {
+      const firstMatchTab = navItems.find(button => panelCounts[button.dataset.tab] > 0);
+      if (firstMatchTab) {
+        switchTab(firstMatchTab.dataset.tab);
+        activePanel = document.querySelector('.settings-panel.active');
+      }
+    }
+    if (activePanel && panelCounts[activePanel.dataset.panel]) {
+      requestAnimationFrame(() => {
+        const target = activePanel.querySelector('.settings-search-title-match') || activePanel.querySelector('.settings-search-match');
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    }
+  }
+
+  input.addEventListener('input', updateSearch);
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && input.value) {
+      input.value = '';
+      updateSearch();
+      event.preventDefault();
+    }
+  });
+}
+
 
 // ============================================
 // 事件监听设置
@@ -639,6 +839,17 @@ function setupEventListeners() {
       const val = parseFloat(e.target.value);
       if (bgOpacityValue) bgOpacityValue.textContent = val.toFixed(2);
       applyBackgroundPreview();
+    });
+  }
+
+  if (cePanelOpacity) {
+    cePanelOpacity.addEventListener('input', (e) => {
+      const parsedValue = Number.parseFloat(e.target.value); const value = Number.isFinite(parsedValue) ? Math.max(0, Math.min(1, parsedValue)) : defaultConfig.cePanelOpacity;
+      if (cePanelOpacityValue) cePanelOpacityValue.textContent = Math.round(value * 100) + '%';
+      document.documentElement.style.setProperty('--ce-panel-alpha', Math.round(value * 100) + '%');
+      if (IS_EMBEDDED) {
+        window.parent.postMessage({ type: 'cePanelOpacity', value }, '*');
+      }
     });
   }
 
@@ -1230,6 +1441,7 @@ async function saveSettings() {
       fontFamily: editorFontFamily ? normalizeFontFamily(editorFontFamily.value) : '',
     },
     autoSync: editorAutoSync ? editorAutoSync.value === 'true' : defaultConfig.autoSync,
+    cePanelOpacity: cePanelOpacity ? (Number.isFinite(parseFloat(cePanelOpacity.value)) ? Math.max(0, Math.min(1, parseFloat(cePanelOpacity.value))) : defaultConfig.cePanelOpacity) : defaultConfig.cePanelOpacity,
     devTools: editorDevtools ? editorDevtools.checked : defaultConfig.devTools,
     itemKeyStyle: itemKeyStyle ? itemKeyStyle.value : defaultConfig.itemKeyStyle,
     ceElementPicker: ceElementPickerEl ? ceElementPickerEl.checked : defaultConfig.ceElementPicker,
@@ -1608,6 +1820,14 @@ function loadSettings() {
   if (shortcutInputs.replace) shortcutInputs.replace.value = shortcutsConfig.replace;
   if (shortcutInputs.comment) shortcutInputs.comment.value = shortcutsConfig.comment;
   if (shortcutInputs.format) shortcutInputs.format.value = shortcutsConfig.format;
+
+  // 可视化编辑区面板透明度
+  const savedPanelOpacity = Number(config.cePanelOpacity ?? defaultConfig.cePanelOpacity);
+  const panelOpacity = Number.isFinite(savedPanelOpacity) ? Math.max(0, Math.min(1, savedPanelOpacity)) : defaultConfig.cePanelOpacity;
+  if (cePanelOpacity) cePanelOpacity.value = String(panelOpacity);
+  if (cePanelOpacityValue) cePanelOpacityValue.textContent = Math.round(panelOpacity * 100) + '%';
+  document.documentElement.style.setProperty('--ce-panel-alpha', Math.round(panelOpacity * 100) + '%');
+  if (IS_EMBEDDED) window.parent.postMessage({ type: 'cePanelOpacity', value: panelOpacity }, '*');
 
   // 加载背景图片列表并应用
   loadBackgroundList().then(() => {

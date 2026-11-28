@@ -36,6 +36,7 @@
   /* 半透明背景（用于显示 body 背景图） */
   --color-bg-primary-alpha: rgba(0, 0, 0, 0.4);
   --color-bg-secondary-alpha: rgba(8, 8, 8, 0.35);
+  --ce-panel-alpha: 100%;
 
   /* 边框和分割线 */
   --color-border: #1e1e1e;
@@ -3185,6 +3186,16 @@ body {
   min-height: 0;
 }
 
+/* 可调透明度的 CraftEngine 可视化编辑区面板 */
+.ce-container > .ce-header,
+.ce-container .ce-sections,
+.ce-container .ce-entry-list {
+  background-color: color-mix(in srgb, var(--color-bg-secondary) var(--ce-panel-alpha, 100%), transparent);
+}
+.ce-container .ce-main {
+  background-color: color-mix(in srgb, var(--color-bg-primary) var(--ce-panel-alpha, 100%), transparent);
+}
+
 /* 左1: 分段列表 */
 .ce-sections {
   width: 180px;
@@ -3304,7 +3315,7 @@ body {
 .ce-form-title {
   font-size: 12px;
   font-weight: 600;
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
   flex-shrink: 0;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -3314,6 +3325,46 @@ body {
   min-width: 0;
   font-family: 'Consolas', 'Monaco', monospace;
 }
+/* Entry settings search */
+.ce-entry-search {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 5px 0 8px;
+  background: var(--color-bg-primary);
+}
+.ce-entry-search-input {
+  flex: 1;
+  min-width: 0;
+}
+.ce-entry-search-status {
+  flex: 0 0 auto;
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+.ce-entry-search-hidden {
+  display: none !important;
+}
+.ce-entry-search-hit {
+  position: relative;
+  border-radius: var(--radius-sm);
+  outline: 1px solid color-mix(in srgb, var(--color-primary) 45%, transparent);
+  outline-offset: 2px;
+  background-color: color-mix(in srgb, var(--color-primary) 9%, transparent);
+}
+.ce-entry-search .ce-entry-search-status:empty {
+  display: none;
+}
+.ce-tab-btn:disabled,
+.ce-sf-subtab-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
 .ce-form-actions {
   display: flex;
   gap: 6px;
@@ -3485,7 +3536,7 @@ body {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.3px;
-  color: var(--color-text-tertiary);
+  color: var(--color-text-secondary);
 }
 .ce-field-hint {
   font-size: 11px;
@@ -3500,6 +3551,7 @@ body {
 }
 .ce-field-collapse > .ce-field-label {
   margin-bottom: 8px;
+  color: var(--color-text-primary);
 }
 .ce-field-collapse > .ce-field {
   margin-bottom: 10px;
@@ -3622,7 +3674,7 @@ textarea.ce-input {
 .ce-stack > .ce-field-label.ce-cat-label {
   font-size: 13px;
   font-weight: 700;
-  color: var(--color-text-secondary);
+  color: var(--color-text-primary);
 }
 .ce-sf-hint {
   font-size: 11px;

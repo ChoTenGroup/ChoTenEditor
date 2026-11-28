@@ -2655,6 +2655,8 @@ window.addEventListener('message', (e) => {
     requestCloseSettingsModal();
   } else if (e.data && e.data.type === 'settingsSaved') {
     finishCloseSettingsModal();
+  } else if (e.data && e.data.type === 'cePanelOpacity') {
+    applyCEPanelOpacity(e.data.value);
   } else if (e.data && e.data.type === 'langChanged') {
     // 语言切换后整页重载应用新语言 (设置 iframe 已自行 reload)
     location.reload();
@@ -2951,6 +2953,13 @@ function matchShortcut(e, combo) {
   return e.key.toLowerCase() === keyPart;
 }
 
+function applyCEPanelOpacity(value) {
+  var opacity = value == null ? 0.5 : Number(value);
+  if (!Number.isFinite(opacity)) opacity = 0.5;
+  opacity = Math.max(0, Math.min(1, opacity));
+  document.documentElement.style.setProperty('--ce-panel-alpha', Math.round(opacity * 100) + '%');
+}
+
 function applyStoredConfig() {
   const stored = localStorage.getItem('editorConfig');
   if (!stored) return;
@@ -2978,6 +2987,8 @@ function applyStoredConfig() {
         }
       });
     }
+
+    applyCEPanelOpacity(config.cePanelOpacity);
 
     // 重新应用复选框标记开关 (body class: cb-mark-on 选中√ / cb-mark-off 未选中X)
     // 选中√默认显示 (checkboxMarkOn 缺省视为 true), 可在设置里关闭

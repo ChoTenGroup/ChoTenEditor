@@ -58,6 +58,15 @@
             <!-- 右侧设置内容 -->
             <div class="settings-panels">
 
+                <div class="settings-search-bar">
+                    <div class="settings-search-field">
+                        <span class="settings-search-icon" aria-hidden="true">⌕</span>
+                        <label class="settings-search-sr-only" for="settings-search" data-i18n="settings.searchLabel">搜索设置项</label>
+                        <input type="search" id="settings-search" autocomplete="off" data-i18n-placeholder="settings.searchPlaceholder" placeholder="搜索设置项…">
+                    </div>
+                    <span class="settings-search-status" id="settings-search-status" role="status" aria-live="polite"></span>
+                </div>
+
                 <!-- ═══ 通用 ═══ -->
                 <div class="settings-panel active" data-panel="general">
                     <!-- 语言 -->
@@ -156,6 +165,14 @@
                                 <input type="range" id="bg-opacity" min="0.05" max="0.8" step="0.05" value="0.3">
                                 <span id="bg-opacity-value" class="bg-opacity-value">0.30</span>
                             </div>
+                        </div>
+                        <div class="setting-group setting-group-spaced">
+                            <label for="ce-panel-opacity" data-i18n="settings.cePanelOpacity">可视化编辑区面板不透明度</label>
+                            <div class="bg-opacity-row">
+                                <input type="range" id="ce-panel-opacity" min="0" max="1" step="0.05" value="0.5">
+                                <span id="ce-panel-opacity-value" class="bg-opacity-value">50%</span>
+                            </div>
+                            <div class="setting-hint" data-i18n="settings.cePanelOpacityHint">仅影响 CraftEngine 可视化编辑区的面板背景，不改变背景图片。</div>
                         </div>
                         <div class="setting-group setting-group-spaced">
                             <button id="bg-upload-btn" class="btn" data-i18n="settings.bgUpload">📤 上传背景</button>
