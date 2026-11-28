@@ -32,6 +32,8 @@
     emoji: 'emoji', jukebox_songs: 'jukeboxSong', paintings: 'painting',
     global_variables: 'globalVariable', translations: 'translation', lang: 'lang',
     loot_sources: 'lootSource', placed_features: 'placedFeature', templates: 'template',
+    attributes: 'attribute', attribute_operations: 'attributeOperation',
+    equipment_sets: 'equipmentSet', damage_rules: 'damageRule',
   };
   var KEY_ONLY_SECTIONS = { global_variables: 1, translations: 1, lang: 1 };
   // CraftEngine 认可的顶层段 (含源码里的别名), 用于 unknownSection 判定
@@ -39,10 +41,14 @@
     'items', 'blocks', 'furniture', 'recipes', 'equipments', 'images', 'emoji',
     'categories', 'global_variables', 'jukebox_songs', 'loot_sources', 'paintings',
     'sounds', 'translations', 'placed_features', 'templates', 'lang', 'config',
+    // 属性系统: 编辑器已提供可视化的段
+    'attribute', 'attributes', 'attribute_operation', 'attribute_operations',
+    'attribute-operation', 'attribute-operations', 'equipment_set', 'equipment_sets',
+    'equipment-set', 'equipment-sets', 'damage_rule', 'damage_rules', 'damage-rule', 'damage-rules',
     // 源码 ConfigKeys 里存在但编辑器未做可视化的段
-    'entities', 'attributes', 'equipment_sets', 'attribute_operations', 'damage_rules',
+    'entities',
     'advancements', 'configured_features', 'block_state_mappings', 'loots', 'particles',
-    'entity', 'attribute', 'equipment_set', 'attribute_operation', 'damage_rule',
+    'entity',
     'advancement', 'configured_feature', 'block_state_mapping', 'loot',
     'translation', 'l10n', 'localization', 'i18n', 'internationalization', 'language', 'languages',
     'sound', 'jukebox_song', 'painting', 'category', 'template', 'loot_source', 'vanilla_loot',
@@ -50,7 +56,8 @@
   ];
   var SECTION_KEYS = ['items', 'blocks', 'furniture', 'recipes', 'equipments', 'images', 'emoji',
     'categories', 'global_variables', 'jukebox_songs', 'loot_sources', 'paintings',
-    'sounds', 'translations', 'placed_features', 'templates', 'lang'];
+    'sounds', 'translations', 'placed_features', 'templates', 'lang',
+    'attributes', 'attribute_operations', 'equipment_sets', 'damage_rules'];
 
   // 版本限制字段 (与 interpreter 的 _sfVersionRe 同源)
   var VERSION_RE = /(?:1\.\d{1,2}(?:\.\d{1,2})?(?:\.x)?[-+]|\d{1,2}\.x[-+])/gi;
@@ -342,6 +349,10 @@
       var f = fields[i];
       if (!f || !f.key) continue;
       map[f.key] = f;
+      if (f.aliases) {
+        f.aliases.forEach(function (key) { map[key] = f; });
+        continue;
+      }
       var alt = f.key.indexOf('_') !== -1 ? f.key.replace(/_/g, '-') : f.key.replace(/-/g, '_');
       if (alt !== f.key) map[alt] = f;
     }
@@ -372,10 +383,15 @@
     }
     if (type === 'select') {
       var opts = fld.options || [];
+      var selected = String(v);
+      if (fld.optionAliases) {
+        selected = selected.toLowerCase();
+        selected = fld.optionAliases[selected] || selected;
+      }
       var found = false;
       for (var i = 0; i < opts.length; i++) {
         var ov = (opts[i] !== null && typeof opts[i] === 'object') ? opts[i].v : opts[i];
-        if (String(ov) === String(v)) { found = true; break; }
+        if (String(ov) === selected) { found = true; break; }
       }
       if (!found && opts.length) {
         emit(SEV.WEAK_WARN, 'notInOptions', t('diagnostics.notInOptions',
@@ -394,11 +410,7 @@
     if (type === 'listOf') {
       // CraftEngine 的 getList 也接受单个元素 (标量/映射) 的简写形式
       if (!Array.isArray(v)) {
-        if (fld.itemType && (isPlainObject(v) || typeof v === 'string')) {
-          checkField(fld.itemType, v, path + '.0', emit, ctx, depth + 1);
-        } else if (fld.itemType) {
-          checkField(fld.itemType, v, path + '.0', emit, ctx, depth + 1);
-        }
+        if (fld.itemType) checkField(fld.itemType, v, fld.allowSingle ? path : path + '.0', emit, ctx, depth + 1);
         return;
       }
       for (var k = 0; k < v.length; k++) {
@@ -515,6 +527,7 @@
     var inferred = false;
     if (!fld.noTypeKey && isPlainObject(v)) {
       if (v.type !== undefined) { typeName = unwrap(v.type); hasTypeKey = true; }
+      else if (fld.implicitType) typeName = fld.implicitType;
     }
     if (fld.noTypeKey) {
       // 形状推断优先 (string/list/map 等), 推断结果不在 types 里时才回退到对象内的 type 键
@@ -536,7 +549,7 @@
     // CE 通过 Key.ce(type) 读取, 默认命名空间为 craftengine, 也接受显式命名空间
     var rawType = typeName == null ? null : String(typeName);
     var bareType = rawType == null ? null : rawType.replace(/^(?:craftengine|minecraft):/, '');
-    if (!hasTypeKey && !fld.noTypeKey && fld.allowScalar === undefined && fld.defaultKey === undefined) {
+    if (!hasTypeKey && !fld.noTypeKey && fld.allowScalar === undefined && fld.defaultKey === undefined && !fld.implicitType) {
       // 该 union 需要 type, 但文件里没写 (CE 通常用 getNonEmptyString("type") 读取)
       if (isPlainObject(v) && Object.keys(v).length > 0) {
         emit(SEV.WARN, 'typeMissing', t('diagnostics.typeMissing',
@@ -999,11 +1012,13 @@
     sectionsToCheck.forEach(function (sec) {
       var typeKey = TYPE_SECTIONS[sec.base];
       var schema = (schemas() && schemas().sections) ? schemas().sections[typeKey] : null;
+      var allowBareId = ['attributes', 'attribute_operations', 'equipment_sets', 'damage_rules'].indexOf(sec.base) !== -1;
+      function validId(id) { return ID_RE.test(id) || (allowBareId && /^[a-z0-9_./-]+$/.test(id)); }
       // 先判断这个 section 是否「整体不是条目表」(子表说明/片段), 避免逐条刷 ERROR
       var idOkCount = 0, idBad = [];
       sec.entries.forEach(function (entry) {
         if (KEY_ONLY_SECTIONS[sec.base]) { idOkCount++; return; }
-        if (ID_RE.test(entry.key)) idOkCount++; else idBad.push(entry);
+        if (validId(entry.key)) idOkCount++; else idBad.push(entry);
       });
       // 明确位于 CE 数据目录时条目语义可信; 否则要求至少有一个合法条目才报 ID 错误
       var sectionLooksLikeEntries = fileLooksLikeCEData(c0.file) || idOkCount > 0;
@@ -1019,7 +1034,7 @@
             emit(SEV.ERROR, 'badEntryId', t('diagnostics.badEntryId',
               '条目 ID “{id}” 含非法字符（只允许字母/数字/下划线/连字符/点）', { id: entry.key }), ectx);
           }
-        } else if (!ID_RE.test(entry.key)) {
+        } else if (!validId(entry.key)) {
           // 只有「看起来就是条目表」且内容确实是配置对象时才报 (排除文档里的子表说明)
           if (sectionLooksLikeEntries && isPlainObject(entry.data)) {
             emit(SEV.ERROR, 'badEntryId', t('diagnostics.badEntryIdNs',
@@ -1027,7 +1042,7 @@
           }
         } else {
           var nsAssets = assets();
-          if (nsAssets && nsAssets.status && nsAssets.status().state === 'ready') {
+          if (entry.key.indexOf(':') !== -1 && nsAssets && nsAssets.status && nsAssets.status().state === 'ready') {
             var eid = splitId(entry.key);
             if (eid.ns !== 'minecraft' && nsAssets.namespaces().indexOf(eid.ns) === -1
                 && nsAssets.namespaces().length && !isInternalNamespaceRef(c0.file, eid.ns)) {
@@ -1037,7 +1052,9 @@
           }
         }
 
-        if (!isPlainObject(entry.data)) {
+        if (schema && schema.wholeList) {
+          checkField({ type: 'listOf', itemType: schema.wholeList, allowSingle: schema.allowSingle }, entry.data, '__whole__', emit, ectx, 0);
+        } else if (!isPlainObject(entry.data)) {
           if (typeof entry.data !== 'string') {
             emit(SEV.WARN, 'entryNotMap', t('diagnostics.entryNotMap',
               '条目内容不是键值映射，CraftEngine 需要一个配置对象'), ectx);

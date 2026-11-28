@@ -43,6 +43,7 @@
     'items', 'blocks', 'furniture', 'recipes', 'equipments', 'images', 'emoji',
     'categories', 'global_variables', 'jukebox_songs', 'loot_sources', 'paintings',
     'sounds', 'translations', 'placed_features', 'templates', 'lang',
+    'attributes', 'attribute_operations', 'equipment_sets', 'damage_rules',
   ];
   // 条目类型: 决定表单分支; 未列出的 section 走通用 JSON 编辑
   var TYPE_SECTIONS = {
@@ -51,11 +52,22 @@
     emoji: 'emoji', jukebox_songs: 'jukeboxSong', paintings: 'painting',
     global_variables: 'globalVariable', translations: 'translation', lang: 'lang',
     loot_sources: 'lootSource', placed_features: 'placedFeature', templates: 'template',
+    attributes: 'attribute', attribute_operations: 'attributeOperation',
+    equipment_sets: 'equipmentSet', damage_rules: 'damageRule',
   };
   // 条目键不带 namespace:path 的 section（新建/重命名用单 ID 输入）
   var KEY_ONLY_SECTIONS = { global_variables: 1, translations: 1, lang: 1 };
   var KEY_ONLY_RE = /^[a-zA-Z0-9_.-]+$/;
-  var SECTION_BASE_RE = /^([A-Za-z0-9_]+)(#.*)?$/;
+  var SECTION_BASE_RE = /^([A-Za-z0-9_-]+)(#.*)?$/;
+  var ATTRIBUTE_SECTION_ALIASES = {
+    attribute: 'attributes',
+    attribute_operation: 'attribute_operations', attribute_operations: 'attribute_operations',
+    equipment_set: 'equipment_sets', equipment_sets: 'equipment_sets',
+    damage_rule: 'damage_rules', damage_rules: 'damage_rules',
+  };
+  function _ceSectionBase(key) {
+    return ATTRIBUTE_SECTION_ALIASES[key.replace(/-/g, '_')] || key;
+  }
   var EQUIPMENT_TYPES = ['component', 'trim'];
   var EQUIPMENT_LAYERS = ['humanoid', 'humanoid_leggings', 'wings', 'wolf_body', 'horse_body', 'llama_body', 'pig_saddle', 'strider_saddle', 'camel_saddle', 'horse_saddle', 'donkey_saddle', 'mule_saddle', 'skeleton_horse_saddle', 'zombie_horse_saddle', 'happy_ghast_body', 'camel_husk_saddle', 'nautilus_body'];
   var LOOT_SOURCE_TYPES = ['block_break', 'entity_death', 'fishing', 'piglin_barter', 'container', 'archaeology', 'entity_drop', 'harvest', 'shear_block', 'vault', 'advancement'];
@@ -151,13 +163,13 @@
     'smoking', 'campfire_cooking', 'stonecutting', 'smithing_transform', 'smithing_trim', 'brewing',
   ];
   var VETO_NAME_RE = /^pack\.ya?ml$/;
-  var NS_RE = /^[a-z0-9_]+$/;
+  var NS_RE = /^[a-z0-9_.-]+$/;
   var PATH_RE = /^[a-zA-Z0-9_./-]+$/;
   // CE config.yml 特有顶层键 (用于区分其它插件 config.yml; 经服务器实测至少需 2 个)
-  var CE_CONFIG_KEYS_RE = /^[ \t]*(resource-pack|light-system|chunk-system|client-optimization|forced-locale)\s*:/gm;
+  var CE_CONFIG_KEYS_RE = /^[ \t]*(resource-pack|light-system|chunk-system|client-optimization|forced-locale|entity|attribute)\s*:/gm;
   function _looksLikeCeConfig(fname, content) {
     if (!/^config\.ya?ml$/.test(fname)) return false;
-    if (!/^[ \t]*config-version\s*:/m.test(content || '')) return false;
+    if (!/^[ \t]*(?:config-version|___version___)\s*:/m.test(content || '')) return false;
     var m = String(content || '').match(CE_CONFIG_KEYS_RE);
     return m !== null && m.length >= 2;
   }
@@ -314,7 +326,7 @@
   }
 
   // ============ 解析 ============
-  function parse(content) {
+  function parse(content, configMode) {
     var doc = null;
     var strippedTags = 0;
     try {
@@ -344,20 +356,22 @@
     }
 
     var order = Object.keys(doc);
+    if (configMode === undefined) configMode = _looksLikeCeConfig('config.yml', content);
     for (var i = 0; i < order.length; i++) {
       var key = order[i];
       var m = key.match(SECTION_BASE_RE);
-      if (m && SECTION_KEYS.indexOf(m[1]) !== -1 && doc[key] && typeof doc[key] === 'object' && !Array.isArray(doc[key])) {
+      var base = m && _ceSectionBase(m[1]);
+      if (!configMode && base && SECTION_KEYS.indexOf(base) !== -1 && doc[key] && typeof doc[key] === 'object' && !Array.isArray(doc[key])) {
         var section = {
           key: key,
-          base: m[1],
+          base: base,
           segment: m[2] || '',
           entries: [],
           entryOrder: Object.keys(doc[key]),
           _comments: { beforeEntry: {}, inlineEntry: {} },
         };
         var entries = Object.keys(doc[key]);
-        var isRootMap = _sfSectionIsRootMap(m[1]);
+        var isRootMap = _sfSectionIsRootMap(base);
         for (var e = 0; e < entries.length; e++) {
           var ekey = entries[e];
           var edata = doc[key][ekey];
@@ -365,7 +379,7 @@
           // 非 root-map section 要求组内键全部为 namespace:path 条目 (排除把物品字段直接写在版本键下的扁平写法)
           if (_sfVersionKeyRe.test(ekey) && edata !== null && typeof edata === 'object' &&
               !Array.isArray(edata) && Object.keys(edata).length > 0 &&
-              (isRootMap || (TYPE_SECTIONS[m[1]] && _sfVersionGroupChildrenAreEntries(edata)))) {
+              (isRootMap || (TYPE_SECTIONS[base] && _sfVersionGroupChildrenAreEntries(edata)))) {
             var gkeys = Object.keys(edata);
             var shareC = { before: {}, inline: {}, afterKey: {} };
             for (var g = 0; g < gkeys.length; g++) {
@@ -603,6 +617,7 @@
     if (typeof val === 'boolean') return String(val);
     var s = String(val);
     if (s === '') return "''";
+    if (/[\n\r\t]/.test(s)) return JSON.stringify(s);
     var needsQuote =
       _SPECIAL_START_RE.test(s) || /:\s/.test(s) || /\s#/.test(s) || /[\s:#]$/.test(s) ||
       _NUMBER_RE.test(s) || _BOOL_RE.test(s);
@@ -614,6 +629,7 @@
   }
 
   function _genScalar(val) {
+    if (val == null) return '~';
     if (_ceIsWrap(val)) {
       // 数值型 tag (!!long 等) 的值可能经输入框写回为数字字符串, 保持裸数字输出, 避免 !!long '7'
       var raw;
@@ -631,6 +647,10 @@
     return y + '-' + (mo < 10 ? '0' : '') + mo + '-' + (da < 10 ? '0' : '') + da;
   }
 
+  function _canUseLiteralBlock(value) {
+    // The strip indicator discards trailing newlines. Use an escaped scalar in that case.
+    return typeof value === 'string' && value.includes('\n') && !/\r|\n$/.test(value);
+  }
   // 生成 map 块的行（含缩进）; cm 为注释表 { before, inline, afterKey }, prefix 为当前路径前缀
   function _genMapLines(map, indent, cm, prefix) {
     var pad = '  '.repeat(indent);
@@ -650,7 +670,7 @@
       var header;
       if (_ceIsWrap(v)) header = pad + kq + ': ' + _genScalar(v);
       else if (v === null || v === undefined) header = pad + kq + ': ~';
-      else if (typeof v === 'string' && v.indexOf('\n') !== -1) header = pad + kq + ': |-';
+      else if (_canUseLiteralBlock(v)) header = pad + kq + ': |2-';
       else if (typeof v === 'object') {
         if (v instanceof Date) header = pad + kq + ': ' + _genScalar(_fmtDate(v));
         else if (Array.isArray(v)) header = (v.length === 0) ? pad + kq + ': []' : pad + kq + ':';
@@ -659,7 +679,7 @@
       if (inline) header += ' ' + inline;
       lines.push(header);
       // 值体
-      if (typeof v === 'string' && v.indexOf('\n') !== -1) {
+      if (_canUseLiteralBlock(v)) {
         var vs = v.split('\n');
         for (var li = 0; li < vs.length; li++) lines.push(pad + '  ' + vs[li]);
       } else if (v !== null && typeof v === 'object' && !(v instanceof Date) && !_ceIsWrap(v)) {
@@ -675,8 +695,8 @@
                 var rendered = _genMapLines(item, indent + 2);
                 lines.push(rendered[0].replace(pad + '    ', pad + '  - '));
                 for (var ri = 1; ri < rendered.length; ri++) lines.push(rendered[ri]);
-              } else if (typeof item === 'string' && item.indexOf('\n') !== -1) {
-                lines.push(pad + '  - |-');
+              } else if (_canUseLiteralBlock(item)) {
+                lines.push(pad + '  - |2-');
                 var is = item.split('\n');
                 for (var ii = 0; ii < is.length; ii++) lines.push(pad + '    ' + is[ii]);
               } else if (Array.isArray(item)) {
@@ -888,7 +908,21 @@
       var vi = cs.vanillaItems || [];
       _sfDatalistMap.items = vi.slice();
       _sfDatalistMap.blocks = vi.slice();
+      _sfDatalistMap.customAttributes = [];
+      _sfDatalistMap.equipment_sets = [];
+      _sfRefreshEntityTargets();
     }
+  }
+  function _sfRefreshEntityTargets() {
+    if (!_sfDatalistMap) return;
+    var seen = Object.create(null), out = [];
+    var ids = _sfDatalistMap.entities || [];
+    var tags = (_sfSchemas && _sfSchemas.constants && _sfSchemas.constants.entityTags) || [];
+    ids.concat(tags).forEach(function (item) {
+      if (!seen[item]) { seen[item] = 1; out.push(item); }
+    });
+    out.sort();
+    _sfDatalistMap.entityTargets = out;
   }
 
   // ---- Minecraft 资源注册表 (ce-mcassets.js) 接入 ----
@@ -907,6 +941,7 @@
     for (var j = 0; j < arr.length; j++) { var b = arr[j]; if (!seen[b]) { seen[b] = 1; out.push(b); } }
     out.sort();
     _sfDatalistMap[name] = out;
+    if (name === 'entities') _sfRefreshEntityTargets();
     return true;
   }
   function _ceAssetsBind() {
@@ -923,8 +958,11 @@
       var list = A.listFor(k);
       if (list && list.length) {
         if (_sfMergeList(k, list)) { changed = true; _ceAssetsKindBound[k] = 1; }
+        if (k === 'attributes' && _sfMergeList('vanillaAttributes', list)) changed = true;
         _ceElemRefreshDatalist(k);
         _ceElemRefreshDatalist(k + 's');
+        if (k === 'attributes') _ceElemRefreshDatalist('vanillaAttributes');
+        if (k === 'entities') _ceElemRefreshDatalist('entityTargets');
       }
     }
     _ceAssetsBound = true;
@@ -948,6 +986,8 @@
     equipments: 1, recipes: 1, loot_sources: 1, images: 1, emoji: 1,
     sounds: 1, jukebox_songs: 1, paintings: 1, global_variables: 1,
     placed_features: 1, translations: 1, lang: 1,
+    // 属性系统: attributes 自定义属性 ID (与下方原版属性合并), 其余用于套装/运算方式引用
+    attributes: 1, attribute_operations: 1, equipment_sets: 1,
   };
   // 工程内可被 <image:ns:id> / <global:id> / <i18n:id> 引用的段 (供预览与诊断使用)
   var _CE_EXTRA_SECTIONS = { images: 1, global_variables: 1, emoji: 1, translations: 1, lang: 1 };
@@ -971,11 +1011,13 @@
     if (parts.length < 2) return null;
     return parts.join('/');
   }
-  // 当前文件的命名空间 (resources/<ns>/configuration 的 <ns>)
+  // 当前资源包命名空间，扫描前用目录名兜底
   function _sfCurNamespace(st) {
     if (!st || !st.file) return '';
     var cfg = _ceElemConfigDir(st.file);
     if (!cfg) return '';
+    var rec = _ceElemCache[cfg];
+    if (rec && rec.namespace) return rec.namespace;
     var parts = cfg.split('/');
     return parts.length >= 2 ? parts[parts.length - 2] : '';
   }
@@ -1027,26 +1069,30 @@
   }
   // 解析文件内容, 按 section 分组收集条目键 (顶层 items:/blocks:/... 各键下的直接子键,
   // $$ 版本键组展开; 单文件可同时含多个 section, 如 categories.yml)
-  function _ceElemFileKeysBySec(content) {
+  function _ceElemFileKeysBySec(content, namespace) {
     var doc;
-    try { doc = YAML.load(content); } catch (e) { return {}; }
+    try { doc = YAML.load(content, { schema: _ceYamlSchema() }); } catch (e) { return {}; }
     if (doc === null || typeof doc !== 'object' || Array.isArray(doc)) return {};
     var bySec = {};
     Object.keys(doc).forEach(function (k) {
       var m = k.match(SECTION_BASE_RE);
-      if (!m || !_CE_ELEM_SECTIONS[m[1]]) return;
+      var base = m && _ceSectionBase(m[1]);
+      if (!base || !_CE_ELEM_SECTIONS[base]) return;
       var v = doc[k];
       if (v === null || typeof v !== 'object' || Array.isArray(v)) return;
-      var out = bySec[m[1]] = bySec[m[1]] || [];
+      var out = bySec[base] = bySec[base] || [];
+      var qualify = base === 'attributes' || base === 'attribute_operations' || base === 'equipment_sets';
       Object.keys(v).forEach(function (ek) {
         if (_sfVersionKeyRe.test(ek) && v[ek] !== null && typeof v[ek] === 'object' && !Array.isArray(v[ek])) {
           // 版本键分组 ($$...): 展开组内条目 (要求完整命名键, 跳过普通说明键)
           Object.keys(v[ek]).forEach(function (gk) {
-            if (gk.indexOf(':') === -1) return;
-            if (out.indexOf(gk) === -1) out.push(gk);
+            if (gk.indexOf(':') === -1 && !qualify) return;
+            var id = qualify ? _sfQualifiedId(gk, namespace) : gk;
+            if (out.indexOf(id) === -1) out.push(id);
           });
-        } else if (out.indexOf(ek) === -1) {
-          out.push(ek);
+        } else {
+          var id = qualify ? _sfQualifiedId(ek, namespace) : ek;
+          if (out.indexOf(id) === -1) out.push(id);
         }
       });
     });
@@ -1096,13 +1142,21 @@
       }
       _ceElemRefreshDatalist(sec);
     });
+    _sfDatalistMap.customAttributes = out.attributes;
+    _ceElemRefreshDatalist('customAttributes');
+    _ceElemRefreshDatalist('attributeOperationIds');
     // 工程扫描会重建 items/blocks 等列表, 需要把原版资源索引再合并回来
     if (_ceAssetsBound) {
       Object.keys(_ceAssetsKindBound).forEach(function (k) {
         var A = (typeof CEMCAssets !== 'undefined') ? CEMCAssets : null;
         if (!A) return;
         var list = A.listFor(k);
-        if (list && list.length) { _sfMergeList(k, list); _ceElemRefreshDatalist(k); }
+        if (list && list.length) {
+          _sfMergeList(k, list);
+          _ceElemRefreshDatalist(k);
+          if (k === 'attributes') { _sfMergeList('vanillaAttributes', list); _ceElemRefreshDatalist('vanillaAttributes'); }
+          if (k === 'entities') _ceElemRefreshDatalist('entityTargets');
+        }
       });
     }
   }
@@ -1110,14 +1164,14 @@
     if (!ROOT.document) return;
     var el = ROOT.document.getElementById('ce-dl-' + sec);
     if (!el) return;
-    var arr = _sfDatalistMap[sec] || [];
+    var arr = _sfPickerItems(sec);
     var html = '';
     for (var i = 0; i < arr.length; i++) html += '<option value="' + _escHtml(String(arr[i])) + '">';
     el.innerHTML = html;
   }
   function _ceElemStart(configDir) {
     if (_ceElemCache[configDir]) return;
-    var rec = { state: 'loading', data: null };
+    var rec = { state: 'loading', data: null, namespace: _sfCurNamespace({ file: configDir + '/file.yml' }) };
     _ceElemCache[configDir] = rec;
     var api = ROOT.electronAPI;
     if (!api || !api.readdir || !api.readFile) {
@@ -1144,7 +1198,13 @@
     // 递归收集配置目录下全部 .yml 文件, 逐个解析按顶层键分组:
     // 标准 <sec>/ 子目录、根下散落单文件 (categories.yml / sword.yml)、任意分组子目录 (armor/) 均覆盖
     var files = [];
-    (function walk(dir, depth) {
+    var packRoot = configDir.slice(0, configDir.lastIndexOf('/'));
+    var namespaceReady = api.readFile(packRoot + '/pack.yml').then(function (result) {
+      if (!result || !result.success) return;
+      var pack = YAML.load(result.content);
+      if (pack && typeof pack.namespace === 'string' && /^[a-z0-9_.-]+$/.test(pack.namespace)) rec.namespace = pack.namespace;
+    }).catch(function () {});
+    var filesReady = (function walk(dir, depth) {
       return api.readdir(dir).then(function (res) {
         if (!res || !res.success) return;
         var dirs = [];
@@ -1157,7 +1217,8 @@
           return Promise.all(dirs.map(function (d) { return walk(d.path, depth + 1); }));
         }
       }).catch(function () {});
-    })(configDir, 0).then(function () {
+    })(configDir, 0);
+    Promise.all([namespaceReady, filesReady]).then(function () {
       var keys = {}; // sec -> [keys]
       var fi = 0;
       (function next() {
@@ -1165,7 +1226,7 @@
         var fp = files[fi++].path;
         api.readFile(fp).then(function (rr) {
           if (rr && rr.success && rr.content) {
-            var bySec = _ceElemFileKeysBySec(rr.content);
+            var bySec = _ceElemFileKeysBySec(rr.content, rec.namespace);
             Object.keys(bySec).forEach(function (sec) {
               var arr = keys[sec] = keys[sec] || [];
               for (var i = 0; i < bySec[sec].length; i++) {
@@ -1395,7 +1456,7 @@
   }
 
   // ---- 布局: 两栏 (行) / 堆叠 ----
-  var _SF_STACK_TYPES = { textarea: 1, miniText: 1, lines: 1, linesScalar: 1, kv: 1, kvRest: 1, listOf: 1, mapOf: 1, union: 1, object: 1, wholeText: 1, kvWhole: 1, components: 1, model: 1, popup: 1, tabs: 1, events: 1 };
+  var _SF_STACK_TYPES = { textarea: 1, miniText: 1, lines: 1, linesScalar: 1, yamlValue: 1, kv: 1, kvRest: 1, listOf: 1, mapOf: 1, union: 1, object: 1, wholeText: 1, kvWhole: 1, components: 1, model: 1, popup: 1, tabs: 1, events: 1 };
   function _sfIsStack(t) { return _SF_STACK_TYPES[t] === 1; }
 
   // ---- 控件 (无标签) ----
@@ -1411,6 +1472,10 @@
   }
   function _sfSelect(def, path, value) {
     var opts = def.options || [];
+    if (def.optionAliases && typeof value === 'string') {
+      var normalized = value.toLowerCase();
+      value = def.optionAliases[normalized] || normalized;
+    }
     var num = false;
     for (var i = 0; i < opts.length; i++) {
       if (typeof opts[i] === 'number') { num = true; break; }
@@ -1428,7 +1493,16 @@
   function _sfTextarea(def, path, value, rows) {
     return '<textarea class="ce-input" data-sf-kind="field" data-sf-path="' + _escHtml(path) + '" data-sf-type="text"' +
       (def.placeholder ? ' placeholder="' + _escHtml(_labelOf(def.placeholder)) + '"' : '') +
-      ' rows="' + (rows || def.rows || 4) + '" spellcheck="false">' + _escHtml(_sfScalarText(value)) + '</textarea>';
+      ' rows="' + (rows || def.rows || 4) + '" spellcheck="false">\n' + _escHtml(_sfScalarText(value)) + '</textarea>';
+  }
+  function _sfYamlValue(def, path, value) {
+    var source = '';
+    if (value !== undefined) {
+      var lines = _genMapLines({ value: value }, 0);
+      source = lines[0] === 'value:' ? lines.slice(1).map(function (line) { return line.slice(2); }).join('\n') : _genFlow(value);
+    }
+    return '<textarea class="ce-input" data-sf-kind="field" data-sf-path="' + _escHtml(path) + '" data-sf-type="yaml-value"' +
+      ' rows="' + (def.rows || 3) + '" spellcheck="false">\n' + _escHtml(source) + '</textarea>';
   }
   function _sfLines(def, path, value, scalar) {
     value = _ceUnwrap(value);
@@ -1439,7 +1513,7 @@
     var text = arr.map(function (l) { return String(l); }).join('\n');
     return '<textarea class="ce-input ce-lines-field" data-sf-kind="field" data-sf-path="' + _escHtml(path) + '" data-sf-type="' + (scalar ? 'lines-scalar' : 'lines') + '"' +
       (def.placeholder ? ' placeholder="' + _escHtml(_labelOf(def.placeholder)) + '"' : '') +
-      ' rows="' + (scalar ? (arr.length > 1 ? Math.min(arr.length + 1, 8) : 2) : Math.max(2, Math.min(arr.length + 1, 8))) + '" spellcheck="false">' + _escHtml(text) + '</textarea>';
+      ' rows="' + (scalar ? (arr.length > 1 ? Math.min(arr.length + 1, 8) : 2) : Math.max(2, Math.min(arr.length + 1, 8))) + '" spellcheck="false">\n' + _escHtml(text) + '</textarea>';
   }
   function _sfKvTextarea(def, path, value, exclude) {
     var obj = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -1461,7 +1535,7 @@
   }
   function _sfWholeText(def, value, rows) {
     return '<textarea class="ce-input" data-sf-kind="field" data-sf-path="__whole__" data-sf-type="whole-text"' +
-      ' rows="' + (rows || 3) + '" spellcheck="false">' + _escHtml(_sfScalarText(value)) + '</textarea>';
+      ' rows="' + (rows || 3) + '" spellcheck="false">\n' + _escHtml(_sfScalarText(value)) + '</textarea>';
   }
   function _sfKvWhole(def, value) {
     var obj = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
@@ -1494,20 +1568,26 @@
     if (t === 'number') return _sfInput(def, path, value, 'number');
     if (t === 'bool') return _sfCheckbox(def, path, value);
     if (t === 'select') return _sfSelect(def, path, value);
-    if (t === 'textarea' || t === 'miniText') return _sfPickWrap(def, path, _sfTextarea(def, path, value, t === 'miniText' ? 2 : 0));
+    if (t === 'yamlValue') return _sfYamlValue(def, path, value);
+    if (t === 'textarea' || t === 'miniText') {
+      var ta = _sfTextarea(def, path, value, t === 'miniText' ? 2 : 0);
+      if (def.expressionEditor) return _sfExpressionWrap(ta, path, def.expressionEditor);
+      return _sfPickWrap(def, path, (def.mini || t === 'miniText') ? _sfMiniWrap(ta, path) : ta);
+    }
     if (t === 'lines') {
       var lh = _sfLines(def, path, value, false);
-      return _sfPickWrap(def, path, def.mini ? _sfMiniWrap(lh) : lh);
+      return _sfPickWrap(def, path, def.mini ? _sfMiniWrap(lh, path) : lh);
     }
     if (t === 'linesScalar') {
       var ls = _sfLines(def, path, value, true);
-      return _sfPickWrap(def, path, def.mini ? _sfMiniWrap(ls) : ls);
+      return _sfPickWrap(def, path, def.mini ? _sfMiniWrap(ls, path) : ls);
     }
     if (t === 'kv' || t === 'kvRest') return _sfKvTextarea(def, path, value);
     if (t === 'scalar') return _sfPickWrap(def, path, _sfScalarInput(def, path, value));
     if (t === 'string-scalar') return _sfPickWrap(def, path, _sfScalarInput(def, path, value, 'string-scalar'));
-    var html = _sfInput(def, path, value, 'text');
-    return _sfPickWrap(def, path, def.mini ? _sfMiniWrap(html) : html);
+    var multiline = def.mini && (_sfIsLore(path) || _sfScalarText(value).includes('\n'));
+    var html = multiline ? _sfTextarea(def, path, value, 2) : _sfInput(def, path, value, 'text');
+    return _sfPickWrap(def, path, def.mini ? _sfMiniWrap(html, path) : html);
   }
   // CE 元素 picker: 带 datalist/picker 标记的文本类输入框右侧加 ▾ 按钮 (设置关闭时不渲染)
   function _sfPickWrap(def, path, html) {
@@ -1520,9 +1600,23 @@
       '</span>';
   }
   // MiniMessage 快捷按钮: 输入框右侧留出小段距离放置铅笔按钮
-  function _sfMiniWrap(html) {
+  function _sfIsLore(path) {
+    return /(^|\.)(lore|insert_lore)(\.|$)/.test(path || '');
+  }
+  function _sfLoreValue(text, type) {
+    return type === 'lines' || (type === 'lines-scalar' && text.includes('\n')) ? text.split('\n') : text;
+  }
+  function _sfMiniWrap(html, path) {
+    var lore = _sfIsLore(path);
     return '<div class="ce-sf-mini-wrap">' + html +
-      '<button type="button" class="ce-sf-mini-btn" data-sf-action="mini-edit" data-tip="' + _escHtml(_t('minimessage.editBtn', 'MiniMessage 编辑器')) + '">✏️</button>' +
+      '<button type="button" class="ce-sf-mini-btn" data-sf-action="' + (lore ? 'lore-edit' : 'mini-edit') + '" data-tip="' +
+        _escHtml(lore ? _tf('loreEditor.title', '物品 Lore 编辑器') : _t('minimessage.editBtn', 'MiniMessage 编辑器')) + '">✏️</button>' +
+      '</div>';
+  }
+  function _sfExpressionWrap(html, path, context) {
+    return '<div class="ce-sf-mini-wrap ce-sf-expression-wrap">' + html +
+      '<button type="button" class="ce-sf-mini-btn" data-sf-action="expression-edit" data-sf-context="' + _escHtml(context) + '" data-tip="' +
+      _escHtml(_tf('craftengine.expressionEditor', '可视化表达式编辑器')) + '" title="' + _escHtml(_tf('craftengine.expressionEditor', '可视化表达式编辑器')) + '">ƒx</button>' +
       '</div>';
   }
   function _sfDatalistHtml() {
@@ -1532,7 +1626,7 @@
     var html = '';
     Object.keys(_sfDatalistMap).forEach(function (name) {
       html += '<datalist id="ce-dl-' + _escHtml(name) + '">';
-      var arr = _sfDatalistMap[name] || [];
+      var arr = _sfPickerItems(name);
       for (var i = 0; i < arr.length; i++) html += '<option value="' + _escHtml(String(arr[i])) + '">';
       html += '</datalist>';
     });
@@ -1551,9 +1645,23 @@
     var wrap = btn.closest ? btn.closest('.ce-sf-pick-wrap') : null;
     return wrap ? wrap.querySelector('input.ce-input, textarea.ce-input') : null;
   }
-  function _sfPickerItems(name) {
+  function _sfQualifiedId(id, namespace) {
+    return namespace && id.indexOf(':') === -1 ? namespace + ':' + id : id;
+  }
+  function _sfPickerItems(name, container) {
     _sfInit();
-    return (_sfDatalistMap[name] || []).slice();
+    var values = (_sfDatalistMap[name] || []).slice();
+    var section = { customAttributes: 'attributes', attributeOperationIds: 'attribute_operations', equipment_sets: 'equipment_sets' }[name];
+    if (!section) return values;
+    if (name === 'attributeOperationIds') values = values.concat(_sfDatalistMap[section] || []);
+    container = container || _sfActiveContainer;
+    var parsed = container && container._ceParsed;
+    var namespace = _sfCurNamespace({ file: container && container._ceFilePath });
+    if (parsed) parsed.sections.forEach(function (group) {
+      if (group.base !== section) return;
+      group.entries.forEach(function (entry) { values.push(_sfQualifiedId(entry.key, namespace)); });
+    });
+    return Array.from(new Set(values));
   }
   function _sfPickerRender(panel, st, query) {
     var q = String(query || '').trim().toLowerCase();
@@ -1611,7 +1719,7 @@
   function _sfPickerRefreshOnDone() {
     var p = _cePickerOpen;
     if (!p || !p.panel || !p.panel.isConnected) return;
-    p.list = _sfPickerItems(p.name);
+    p.list = _sfPickerItems(p.name, p.container);
     var sb = p.panel.querySelector('.ce-picker-search');
     _sfPickerRender(p.panel, p, sb ? sb.value : '');
   }
@@ -1698,7 +1806,7 @@
       _escHtml(_t('craftengine.pickerSearch')) + '" spellcheck="false"></div>' +
       '<div class="ce-picker-list"></div><div class="ce-picker-foot"></div>';
     doc.body.appendChild(panel);
-    _cePickerOpen = { panel: panel, btn: btn, target: target, name: name, list: _sfPickerItems(name), file: containerEl._ceFilePath };
+    _cePickerOpen = { panel: panel, btn: btn, target: target, name: name, list: _sfPickerItems(name, containerEl), file: containerEl._ceFilePath, container: containerEl };
     _sfPickerRender(panel, _cePickerOpen, '');
     var rect = btn.getBoundingClientRect();
     var top = rect.bottom + 4;
@@ -2475,7 +2583,8 @@
   }
   function _sfListHtml(def, path, value, opts) {
     var uid = (opts && opts.uid) || _sfUidAlloc(path, 'list', def, opts);
-    var arr = Array.isArray(value) ? value : [];
+    var single = def.allowSingle && value != null && !Array.isArray(value);
+    var arr = single ? [value] : (Array.isArray(value) ? value : []);
     var itemDef = _sfListItemDef(def, path);
     var isUnionItem = itemDef && itemDef.type === 'union';
     var html = '<div class="ce-sf-list" data-sf-kind="list" data-sf-path="' + _escHtml(path) + '" data-sf-uid="' + uid + '">';
@@ -2486,7 +2595,7 @@
         '<button class="cv-btn cv-btn-sm" data-sf-action="list-move" data-sf-dir="down" data-sf-idx="' + i + '" data-sf-uid="' + uid + '" data-tip="↓">↓</button>' +
         '<button class="cv-btn cv-btn-sm cv-btn-danger" data-sf-action="list-del" data-sf-idx="' + i + '" data-sf-uid="' + uid + '" data-tip="✕">✕</button>' +
         '</div>' +
-        '<div class="ce-sf-list-body">' + _sfItemHtml(itemDef, path + '.' + i, arr[i], { inList: true }) + '</div>' +
+        '<div class="ce-sf-list-body">' + _sfItemHtml(itemDef, single ? path : path + '.' + i, arr[i], { inList: true }) + '</div>' +
         '</div>';
     }
     if (!arr.length) html += '<div class="ce-sf-empty">' + _escHtml(_t('craftengine.listEmpty')) + '</div>';
@@ -2532,9 +2641,10 @@
     return '<span class="ce-sf-map-ver" data-tip="' + _escHtml(lbl + ' · ' + k) + '">' + sym + '</span>';
   }
   // entry 键输入框: 版本键 ($$...) 或所属版本键分组 (group) 前加徽标
-  function _sfEntryKeyCtrl(key, group) {
+  function _sfEntryKeyCtrl(key, group, picker) {
     var badge = group ? group : key;
-    var inp = '<input class="ce-input ce-key-input" data-ce-field="__key__" value="' + _escHtml(key) + '" spellcheck="false">';
+    var inp = '<input class="ce-input ce-key-input" data-ce-field="__key__" value="' + _escHtml(key) + '"' +
+      (picker ? ' list="ce-dl-' + _escHtml(picker) + '"' : '') + ' spellcheck="false">';
     return _sfVersionKeyRe.test(badge) ? '<div class="ce-sf-map-keybox">' + _sfVersionKeyBadge(badge) + inp + '</div>' : inp;
   }
   function _sfMapHtml(def, path, value, opts) {
@@ -2574,16 +2684,16 @@
         var types = _sfTypesOf(def);
         var ks = Object.keys(types);
         if (Array.isArray(value)) {
-          // 元素含对象 → 优先 listOf 类型; 全字符串 → 优先 lines/linesScalar
-          var hasObj = false;
-          for (var e = 0; e < value.length; e++) {
-            if (value[e] !== null && typeof value[e] === 'object') { hasObj = true; break; }
-          }
+          // 多行 Lore 字符串需逐条编辑，避免将字符串里的换行写成新的列表项。
+          var needsList = value.some(function (item) {
+            return (item !== null && typeof item === 'object') ||
+              (def.multilineItems && typeof item === 'string' && item.includes('\n'));
+          });
           for (var i = 0; i < ks.length; i++) {
             var w = (types[ks[i]].widget || {}).type;
             if (w === 'listOf' || w === 'lines' || w === 'linesScalar') {
-              if (hasObj && w !== 'listOf') continue;
-              if (!hasObj && w === 'listOf') continue;
+              if (needsList && w !== 'listOf') continue;
+              if (!needsList && w === 'listOf') continue;
               return { key: ks[i], neg: false };
             }
           }
@@ -2611,9 +2721,12 @@
         }
         return { key: ks.length ? ks[0] : '', neg: false };
       }
-      if (value.type === undefined || value.type === null || value.type === '') return { key: '', neg: false };
+      if (value.type == null) return { key: !Array.isArray(value) ? (def.implicitType || '') : '', neg: false };
       var t = String(value.type);
-      return { key: t.charAt(0) === '!' ? t.slice(1) : t, neg: t.charAt(0) === '!' };
+      var neg = t.charAt(0) === '!';
+      var key = neg ? t.slice(1) : t;
+      if (def.typeNamespace && key.indexOf(def.typeNamespace + ':') === 0) key = key.slice(def.typeNamespace.length + 1);
+      return { key: key, neg: neg };
     }
     if (def.allowScalar) return { key: '__scalar', neg: false };
     if (def.noTypeKey) {
@@ -2667,7 +2780,7 @@
       else if (kk && types[kk]) cur = { key: kk, neg: false };
     }
     // defaultKey: 空值时默认选中并展开该类型 (如 lore 默认普通定义)
-    if (!cur.key && def.defaultKey && types[def.defaultKey]) cur = { key: def.defaultKey, neg: false };
+    if (!cur.key && def.defaultKey && (types[def.defaultKey] || def.defaultKey === '__scalar')) cur = { key: def.defaultKey, neg: false };
     var optHtml = '<option value=""' + (!cur.key ? ' selected' : '') + '>' + _escHtml(_t('craftengine.unionEmpty')) + '</option>';
     if (def.allowScalar) {
       optHtml += '<option value="__scalar"' + (cur.key === '__scalar' ? ' selected' : '') + '>' + _escHtml(_t('craftengine.customValue')) + '</option>';
@@ -2711,7 +2824,7 @@
       else body = '<div class="ce-sf-scalar">' + _sfControl(sd, path, value) + '</div>';
     }
     var clear = '';
-    if (cur.key && !(opts && opts.inList)) {
+    if (cur.key && value != null && !(opts && opts.inList)) {
       clear = '<button class="cv-btn cv-btn-sm cv-btn-danger ce-sf-union-clear" data-sf-action="union-clear" data-sf-path="' + _escHtml(path) + '" data-sf-uid="' + uid + '" data-tip="' + _escHtml(_t('craftengine.unionClear')) + '">✕</button>';
     }
     return '<div class="ce-sf-union" data-sf-uid="' + uid + '">' +
@@ -2935,10 +3048,19 @@
     return kebab > snake ? 'kebab' : 'snake';
   }
   function _sfObjFldKey(fld, value, keyStyle) {
-    if (String(fld.key).indexOf('_') === -1) return fld.key;
     var has = value && typeof value === 'object' && !Array.isArray(value);
+    if (fld.aliases) {
+      if (has) {
+        for (var i = 0; i < fld.aliases.length; i++) {
+          if (Object.prototype.hasOwnProperty.call(value, fld.aliases[i])) return fld.aliases[i];
+        }
+      }
+      return fld.key;
+    }
+    if (String(fld.key).indexOf('_') === -1) return fld.key;
+    var kb = fld.key.replace(/_/g, '-');
+    if (has && value[fld.key] === undefined && value[kb] !== undefined) return kb;
     if (keyStyle === 'kebab') {
-      var kb = fld.key.replace(/_/g, '-');
       // 文件已存在该键 (任一种写法) 时沿用; 新键按文件风格
       if (!has || value[kb] !== undefined || value[fld.key] === undefined) return kb;
     }
@@ -3374,6 +3496,103 @@
     });
   }
   // 容器局部重渲染 (list/map/union/object/components/model 内容), 不整页刷新、不丢焦点
+  // 取 widget 当前值: 空路径与整条目列表 (__whole__) 都指向条目根
+  function _sfValueAt(entry, path) {
+    var p = String(path == null ? '' : path);
+    if (!p || p === '__whole__') return entry.data;
+    return _getNested(entry.data, p);
+  }
+  function _sfLoreText(value) {
+    value = _ceUnwrap(value);
+    if (value && typeof value === 'object') value = _ceUnwrap(value.content != null ? value.content : value.text);
+    return value == null ? '' : String(value);
+  }
+  function _sfLoreTooltip(entry, path) {
+    var data = _ceUnwrap(entry.data) || {};
+    var components = Object.create(null);
+    function merge(values) {
+      values = _ceUnwrap(values);
+      if (!values || typeof values !== 'object' || Array.isArray(values)) return;
+      Object.keys(values).forEach(function (key) {
+        var name = key.replace(/^minecraft:/, '').replace(/-/g, '_');
+        if (name === 'display_name') name = 'custom_name';
+        if (['item_name', 'custom_name', 'rarity', 'tooltip_style', 'lore'].includes(name))
+          components[name] = _ceUnwrap(values[key]);
+      });
+    }
+    merge(data);
+    merge(data.components);
+    merge(data.data);
+    var parts = _pathParts(_sfStripWhole(path));
+    var loreIndex = parts.findIndex(function (part) { return part === 'lore' || part === 'minecraft:lore'; });
+    var outerLore = loreIndex >= 0 ? _getNested(data, parts.slice(0, loreIndex + 1).join('.')) : null;
+    if (_ceIsWrap(outerLore)) { outerLore = outerLore.v; loreIndex++; }
+    if (parts[loreIndex + 1] === 'lines') {
+      outerLore = outerLore && outerLore.lines;
+      loreIndex++;
+      if (_ceIsWrap(outerLore)) { outerLore = outerLore.v; loreIndex++; }
+    }
+    var row = parts[loreIndex + 1];
+    var before = [], after = [];
+    if (Array.isArray(_ceUnwrap(outerLore)) && /^\d+$/.test(row)) {
+      var index = Number(row);
+      before = _ceUnwrap(outerLore).slice(0, index).map(_sfLoreText);
+      after = _ceUnwrap(outerLore).slice(index + 1).map(_sfLoreText);
+    }
+    var clientData = _ceUnwrap(data.client_bound_data || data['client-bound-data']);
+    merge(clientData);
+    if (clientData) merge(clientData.components);
+    var name = _ceUnwrap(data.name);
+    return {
+      name: !data.material && typeof name === 'string' ? name : null,
+      data: Object.assign({}, data, components), itemId: _ceUnwrap((clientData && clientData.material) || data.material) || entry.key,
+      style: typeof components.tooltip_style === 'string' ? components.tooltip_style.trim() : '',
+      before: before, after: after
+    };
+  }
+  function _sfTextEditorContext(container, parsed, section, entry, path, selectedEntry) {
+    var file = container._ceFilePath;
+    var original = JSON.stringify(_sfValueAt(entry, path));
+    return {
+      file: typeof _fmMode === 'undefined' || _fmMode !== 'remote' ? file : null,
+      entryKey: entry.key,
+      globalKey: section.base === 'global_variables' || section.base === 'global_variable' ? entry.key : null,
+      globals: function () {
+        var values = Object.create(null);
+        parsed.sections.forEach(function (group) {
+          if (group.base !== 'global_variables' && group.base !== 'global_variable') return;
+          group.entries.forEach(function (element) {
+            var value = _ceUnwrap(element.data);
+            if (['string', 'number', 'boolean'].includes(typeof value)) values[element.key] = String(value);
+          });
+        });
+        return values;
+      },
+      canApply: function () {
+        return container.isConnected && (!file || typeof currentFile === 'undefined' || currentFile === file) &&
+          container._ceParsed === parsed && container._ceFilePath === file && _sfEntry(parsed, container._ceUi) === (selectedEntry || entry) &&
+          JSON.stringify(_sfValueAt(entry, path)) === original;
+      }
+    };
+  }
+  function _sfOpenLoreEditor(container, parsed, section, entry, path, text, toValue, options) {
+    if (!ROOT.CELoreEditor) return false;
+    var context = _sfTextEditorContext(container, parsed, section, entry, path, options.selectedEntry);
+    if (options.verifyTarget) {
+      var canApply = context.canApply;
+      context.canApply = function () { return canApply() && options.verifyTarget(); };
+    }
+    if (!parsed._isPopup) context.tooltip = function () { return _sfLoreTooltip(entry, path); };
+    return !!ROOT.CELoreEditor.open(text, context, function (out) {
+      if (out === text) return;
+      _applyValue(entry, path, toValue(out), parsed, section, true);
+      if (options.input && options.input.isConnected) options.input.value = out;
+      else if (container._ceRenderFn) container._ceRenderFn(true);
+      if (ROOT.__keAutoSync) syncToSource(parsed);
+      if (!parsed._isPopup && ROOT.CEPreviewPanel && ROOT.CEPreviewPanel.refreshEntry)
+        ROOT.CEPreviewPanel.refreshEntry(_ceCurrentEntryCtx(container));
+    });
+  }
   function _sfRerender(uid, containerEl) {
     var rec = (containerEl._ceUi._sfUidMap || _sfUidMap)[uid];
     if (!rec || !containerEl || !containerEl.querySelectorAll) return;
@@ -3387,7 +3606,7 @@
     var ui = containerEl._ceUi;
     var entry = _sfEntry(parsed, ui);
     if (!entry) return;
-    var value = rec.path ? _getNested(entry.data, rec.path) : entry.data;
+    var value = _sfValueAt(entry, rec.path);
     var html;
     if (rec.kind === 'list') html = _sfListHtml(rec.def, rec.path, value, { uid: uid, inList: rec.inList });
     else if (rec.kind === 'map') html = _sfMapHtml(rec.def, rec.path, value, { uid: uid });
@@ -3401,6 +3620,26 @@
     // html 含根节点, 必须替换节点本身 (innerHTML 会把新根嵌套进旧根, 每轮残留一层)
     wrap.outerHTML = html;
     wrap = containerEl.querySelector('[data-sf-uid="' + uid + '"]');
+  }
+  // 列表数据所在数组: 整条目列表 (wholeList, 路径 __whole__) 直接是 entry.data, 其余按路径取
+  function _sfListArr(entry, path, create, allowSingle) {
+    var p = String(path == null ? '' : path);
+    if (!p || p === '__whole__') {
+      if (!Array.isArray(entry.data)) {
+        if (!create) return null;
+        // 兼容手写的单条形态 (对象/标量): 包成列表, 不要丢弃用户已有内容
+        entry.data = (entry.data === undefined || entry.data === null) ? [] : [entry.data];
+        entry._rawOrder = [];
+      }
+      return entry.data;
+    }
+    var arr = _getNested(entry.data, p);
+    if (!Array.isArray(arr)) {
+      if (!create) return arr;
+      arr = allowSingle && arr != null ? [arr] : [];
+      _setNested(entry.data, p, arr);
+    }
+    return arr;
   }
   // schema 动作: 点击按钮 (list/map/union) / select 变更 (union-set/list-add)
   function _sfHandleAction(action, el, containerEl) {
@@ -3434,19 +3673,64 @@
       _sfRerender(uid, containerEl);
       return;
     }
-    if (action === 'mini-edit') {
+    if (action === 'expression-edit' && ROOT.CEExpressionEditor) {
+      var exprWrap = el.closest ? el.closest('.ce-sf-expression-wrap') : null;
+      var exprInput = exprWrap ? exprWrap.querySelector('textarea.ce-input, input.ce-input') : null;
+      if (!exprInput) return;
+      var exprPath = exprInput.getAttribute('data-sf-path') || exprInput.getAttribute('data-ce-field');
+      if (!exprPath) return;
+      _sound('click');
+      var exprContext = _sfTextEditorContext(containerEl, parsed, section, entry, exprPath);
+      var original = exprInput.value;
+      var canApply = function () { return exprInput.isConnected && exprContext.canApply(); };
+      ROOT.CEExpressionEditor.open(original, {
+        context: el.getAttribute('data-sf-context') || 'value',
+        attributes: _sfPickerItems('customAttributes', containerEl),
+        currentAttribute: section.base === 'attributes' ? _sfQualifiedId(entry.key, _sfCurNamespace({ file: containerEl._ceFilePath })) : '',
+        canApply: canApply
+      }, function (out) {
+        if (out == null || out === original || !canApply()) return;
+        _applyValue(entry, exprPath, out === '' ? undefined : out, parsed, section);
+        if (exprInput.isConnected && out !== '') exprInput.value = out;
+        else if (containerEl._ceRenderFn) containerEl._ceRenderFn(true);
+        if (ROOT.__keAutoSync) syncToSource(parsed);
+        if (!parsed._isPopup && ROOT.CEPreviewPanel && ROOT.CEPreviewPanel.refreshEntry)
+          ROOT.CEPreviewPanel.refreshEntry(_ceCurrentEntryCtx(containerEl));
+      });
+      return;
+    }
+    if (action === 'lore-edit' && ROOT.CELoreEditor) {
+      var loreWrap = el.closest ? el.closest('.ce-sf-mini-wrap') : null;
+      var loreInput = loreWrap ? loreWrap.querySelector('input.ce-input, textarea.ce-input') : null;
+      if (!loreInput) return;
+      var lorePath = loreInput.getAttribute('data-sf-path') || loreInput.getAttribute('data-ce-field');
+      if (!lorePath) return;
+      var loreType = loreInput.getAttribute('data-sf-type') || loreInput.getAttribute('data-ce-type');
+      _sfOpenLoreEditor(containerEl, parsed, section, entry, lorePath, loreInput.value, function (out) {
+        return _sfLoreValue(out, loreType);
+      }, { input: loreInput });
+      return;
+    }
+    if (action === 'mini-edit' || action === 'lore-edit') {
       // 打开 MiniMessage 编辑器; 沙箱/未加载时静默跳过
       if (!ROOT.MiniMessageEditor) return;
       var wrapEl = el.closest ? el.closest('.ce-sf-mini-wrap') : null;
       var inp = wrapEl ? wrapEl.querySelector('input.ce-input, textarea.ce-input') : null;
       if (!inp) return;
       _sound('click');
-      ROOT.MiniMessageEditor.open(inp.value, function (out) {
-        if (out != null && String(out) !== inp.value) {
-          inp.value = out;
-          inp.dispatchEvent(new Event('change', { bubbles: true }));
-        }
-      });
+      var miniPath = inp.getAttribute('data-sf-path') || inp.getAttribute('data-ce-field');
+      if (!miniPath) return;
+      var miniContext = _sfTextEditorContext(containerEl, parsed, section, entry, miniPath);
+      var miniOriginal = inp.value;
+      var miniType = inp.getAttribute('data-sf-type') || inp.getAttribute('data-ce-type');
+      ROOT.MiniMessageEditor.open(miniOriginal, function (out) {
+        if (out == null || out === miniOriginal || !miniContext.canApply()) return;
+        var value = miniType === 'lines' || miniType === 'lines-scalar' ? _sfLoreValue(out, miniType) : out;
+        _applyValue(entry, miniPath, value, parsed, section);
+        inp.value = out;
+        if ((!inp.isConnected || inp.value !== out) && containerEl._ceRenderFn) containerEl._ceRenderFn();
+        if (ROOT.__keAutoSync) syncToSource(parsed);
+      }, miniContext);
       return;
     }
     if (action === 'spec-popup') {
@@ -3523,8 +3807,13 @@
         return;
       }
       var newVal;
+      var mapping = rec.def.scalarMapping;
       if (v === '__scalar') {
-        newVal = (typeof cur === 'string') ? cur : '';
+        if (mapping && _sfUnionCurrent(rec.def, cur).key === mapping.type) {
+          newVal = cur[mapping.field] == null ? '' : cur[mapping.field];
+        } else {
+          newVal = typeof cur === 'string' ? cur : '';
+        }
       } else {
         var neg = v.charAt(0) === '!';
         var tk = neg ? v.slice(1) : v;
@@ -3532,8 +3821,11 @@
         newVal = { type: neg ? '!' + tk : tk };
         if (td && td.fields && cur && typeof cur === 'object' && !Array.isArray(cur)) {
           td.fields.forEach(function (f) {
-            if (cur[f.key] !== undefined) newVal[f.key] = cur[f.key];
+            var key = _sfObjFldKey(f, cur, 'snake');
+            if (cur[key] !== undefined) newVal[key] = cur[key];
           });
+        } else if (mapping && tk === mapping.type && cur != null && cur !== '') {
+          newVal[mapping.field] = cur;
         }
       }
       if (path) {
@@ -3546,8 +3838,6 @@
     }
     if (action === 'list-add') {
       if (!rec || rec.kind !== 'list') return;
-      var arr = _getNested(entry.data, rec.path);
-      if (!Array.isArray(arr)) { arr = []; _setNested(entry.data, rec.path, arr); }
       var itemDef = rec.def.itemType;
       var nv;
       if (itemDef && itemDef.type === 'union') {
@@ -3569,14 +3859,14 @@
       } else {
         nv = _sfDefaultOf(itemDef);
       }
-      arr.push(nv);
+      _sfListArr(entry, rec.path, true, rec.def.allowSingle).push(nv);
       _sfRerender(uid, containerEl);
       if (ROOT.__keAutoSync) syncToSource(parsed);
       return;
     }
     if (action === 'list-del') {
       if (!rec || rec.kind !== 'list') return;
-      var arr2 = _getNested(entry.data, rec.path);
+      var arr2 = _sfListArr(entry, rec.path, !!rec.def.allowSingle, rec.def.allowSingle);
       var idx = parseInt(el.getAttribute('data-sf-idx'), 10);
       if (Array.isArray(arr2) && idx >= 0 && idx < arr2.length) arr2.splice(idx, 1);
       _sfRerender(uid, containerEl);
@@ -3585,7 +3875,7 @@
     }
     if (action === 'list-move') {
       if (!rec || rec.kind !== 'list') return;
-      var arr3 = _getNested(entry.data, rec.path);
+      var arr3 = _sfListArr(entry, rec.path, false);
       var i3 = parseInt(el.getAttribute('data-sf-idx'), 10);
       var dir = el.getAttribute('data-sf-dir');
       if (Array.isArray(arr3)) {
@@ -3606,10 +3896,15 @@
         if (rec.path) _setNested(entry.data, rec.path, obj);
         else entry.data = obj;
       }
-      var base = 'new';
       var n = 1;
-      var nk = base;
-      while (Object.prototype.hasOwnProperty.call(obj, nk)) nk = base + (n++);
+      var nk = 'new';
+      if (rec.def.positiveIntegerKeys) {
+        var pieceCounts = new Set(Object.keys(obj).map(Number));
+        while (pieceCounts.has(n)) n++;
+        nk = String(n);
+      } else {
+        while (Object.prototype.hasOwnProperty.call(obj, nk)) nk = 'new' + (n++);
+      }
       obj[nk] = _sfDefaultOf(rec.def.valueType);
       _sfRerender(uid, containerEl);
       if (ROOT.__keAutoSync) syncToSource(parsed);
@@ -3761,18 +4056,30 @@
   function _sfEntryFormHtml(section, entry, schema, formTab, evKey) {
     _sfInit();
     var html = _renderField(_t('craftengine.entryKey'),
-      _sfEntryKeyCtrl(entry.key, entry._group),
+      _sfEntryKeyCtrl(entry.key, entry._group, section.base === 'damage_rules' ? 'damageTypes' : null),
       _t('craftengine.entryKeyHint'));
     if (schema.wholeValue) {
       if (entry.data !== null && typeof entry.data === 'object' && !Array.isArray(entry.data)) {
         html += _renderField(_t('craftengine.content'), _sfKvWhole({}, entry.data), _t('craftengine.kvWholeHint'));
       } else if (typeof entry.data === 'string') {
-        html += _renderField(_t('craftengine.content'), _sfWholeText({}, entry.data), _t('craftengine.kvWholeHint'));
+        var text = _sfWholeText({}, entry.data);
+        if (section.base === 'global_variables' || section.base === 'global_variable') text = _sfMiniWrap(text);
+        html += _renderField(_t('craftengine.content'), text, _t('craftengine.kvWholeHint'));
       } else {
         html += _renderField(_t('craftengine.content'),
           '<textarea class="ce-input ce-json-field ce-json-whole" data-ce-field-json="__whole__" rows="6" spellcheck="false">' +
           _escHtml(JSON.stringify(entry.data)) + '</textarea>', _t('craftengine.jsonEditorHint'));
       }
+      return html;
+    }
+    if (schema.wholeList) {
+      // 整条目值本身是数组 (如 damage_rules: 每个伤害类型 = 规则列表):
+      // listOf 渲染整条数据, 路径以 __whole__ 为根, 子字段写成 __whole__.<i>.<key>
+      var wlItem = schema.wholeList;
+      var wlLabel = _labelOf(wlItem) || _t('craftengine.content');
+      html += _renderField(wlLabel,
+        _sfListHtml({ type: 'listOf', itemType: wlItem, label: wlItem.label, allowSingle: schema.allowSingle }, '__whole__', entry.data, {}),
+        _tf('craftengine.listWholeHint', '该条目的值是一个列表, 可在下面增删条目'));
       return html;
     }
     var modeled = {};
@@ -3952,7 +4259,16 @@
     var esc = String(key).replace(/\./g, '\\.');
     return path ? path + '.' + esc : esc;
   }
+  // 整条目值 (wholeList) 的子路径: __whole__.0.target → 0.target (相对 entry.data 根)
+  // 仅剥离前缀, 保留 __whole__ 本身给 _applyValue 的整条目替换分支
+  function _sfStripWhole(path) {
+    var p = String(path == null ? '' : path);
+    // '__whole__.' 共 10 个字符
+    if (p.length > 10 && p.slice(0, 10) === '__whole__.') return p.slice(10);
+    return p;
+  }
   function _setNested(obj, path, value) {
+    path = _sfStripWhole(path);
     var parts = _pathParts(path);
     var o = obj;
     for (var i = 0; i < parts.length - 1; i++) {
@@ -3962,6 +4278,7 @@
     o[parts[parts.length - 1]] = value;
   }
   function _getNested(obj, path) {
+    path = _sfStripWhole(path);
     var parts = _pathParts(path);
     var o = obj;
     for (var i = 0; i < parts.length; i++) {
@@ -3971,6 +4288,7 @@
     return o;
   }
   function _deleteNested(obj, path) {
+    path = _sfStripWhole(path);
     var parts = _pathParts(path);
     var o = obj;
     for (var i = 0; i < parts.length - 1; i++) {
@@ -4033,14 +4351,15 @@
     return '<textarea class="ce-input ce-json-field" data-ce-field-json="' + _escHtml(path) + '"' +
       (exclude ? ' data-json-exclude="' + _escHtml(exclude.join(',')) + '"' : '') +
       (placeholder ? ' placeholder="' + _escHtml(placeholder) + '"' : '') +
-      ' rows="4" spellcheck="false">' + _escHtml(text) + '</textarea>';
+        ' rows="4" spellcheck="false">' + _escHtml(text) + '</textarea>';
   }
   function _linesField(path, value, placeholder) {
     var arr = Array.isArray(value) ? value : [];
     var text = arr.map(function (l) { return String(l); }).join('\n');
-    return '<textarea class="ce-input ce-lines-field" data-ce-field="' + _escHtml(path) + '" data-ce-type="lines"' +
+    var html = '<textarea class="ce-input ce-lines-field" data-ce-field="' + _escHtml(path) + '" data-ce-type="lines"' +
       (placeholder ? ' placeholder="' + _escHtml(placeholder) + '"' : '') +
-      ' rows="4" spellcheck="false">' + _escHtml(text) + '</textarea>';
+      ' rows="4" spellcheck="false">\n' + _escHtml(text) + '</textarea>';
+    return /(^|\.)lore$/.test(path) ? _sfMiniWrap(html, path) : html;
   }
   function _kvField(path, value, placeholder) {
     // 键值行编辑器: A: default:topaz / #tag / {...JSON}
@@ -4446,7 +4765,7 @@
     return html;
   }
 
-  function _renderFromParsed(containerEl) {
+  function _renderFromParsed(containerEl, skipPreviewFollow) {
     var parsed = containerEl._ceParsed;
     var ui = containerEl._ceUi;
     if (!parsed) return;
@@ -4577,7 +4896,7 @@
     _sfLastParsed = containerEl._ceParsed;
     _ceDiagApply(containerEl);
     // 条目/分区切完后让开着的预览窗口跟着换内容 (自动切换预览)
-    _ceNotifyPreviewFollow(containerEl);
+    if (!skipPreviewFollow) _ceNotifyPreviewFollow(containerEl);
   }
 
   // ============ 配置诊断 (IDEA 风格 ERROR/WARN/WEAK_WARN/INFO) ============
@@ -4710,6 +5029,100 @@
   // ============ 条目预览按钮 (物品/模型/字体图像 场景预览) ============
   // 只有能产生视觉结果的 section 才显示预览按钮
   var _CE_PREVIEW_SECTIONS = { items: 1, blocks: 1, furniture: 1, equipments: 1, images: 1, emoji: 1, categories: 1, paintings: 1 };
+  var _cePreviewIds = new WeakMap();
+  var _cePreviewNextId = 0;
+  function _cePreviewLoreTarget(parsed, section, entry) {
+    var data = entry.data;
+    if (!data || typeof data !== 'object' || Array.isArray(data) || _ceIsWrap(data)) return null;
+    if (section.base === 'furniture' || section.base === 'blocks') {
+      var item = _ceUnwrap(data.settings && data.settings.item);
+      if (typeof item !== 'string') item = entry.key;
+      for (var i = 0; i < parsed.sections.length; i++) {
+        var group = parsed.sections[i];
+        if (group.base !== 'items') continue;
+        var match = group.entries.find(function (candidate) { return candidate.key === item; });
+        if (match) return _cePreviewLoreTarget(parsed, group, match);
+      }
+    }
+    var scopes = ['client_bound_data.components', 'client_bound_data', 'client-bound-data.components', 'client-bound-data',
+      'data', 'components', ''];
+    for (var j = 0; j < scopes.length; j++) {
+      var scope = scopes[j];
+      var values = scope ? _getNested(data, scope) : data;
+      if (_ceIsWrap(values)) { values = values.v; scope += '.v'; }
+      if (!values || typeof values !== 'object' || Array.isArray(values)) continue;
+      var key = Object.hasOwn(values, 'lore') ? 'lore' : Object.hasOwn(values, 'minecraft:lore') ? 'minecraft:lore' : null;
+      if (key) return { entry: entry, section: section, path: _sfKeyPath(scope, key) };
+    }
+    if (section.base === 'items' && (data.data == null || (typeof data.data === 'object' && !Array.isArray(data.data)))) {
+      return { entry: entry, section: section, path: _ceIsWrap(data.data) ? 'data.v.lore' : 'data.lore' };
+    }
+    if (section.base === 'categories' || section.base === 'category') return { entry: entry, section: section, path: 'lore' };
+    return null;
+  }
+  function _cePreviewLoreRows(value) {
+    var lines = value && !Array.isArray(value) ? _ceUnwrap(value.lines) : null;
+    return Array.isArray(lines) ? lines : value;
+  }
+  function _cePreviewLoreInfo(target) {
+    if (!target) return null;
+    var value = _cePreviewLoreRows(_ceUnwrap(_sfValueAt(target.entry, target.path)));
+    var complex = Array.isArray(value) && value.some(function (line) { return line && typeof line === 'object'; });
+    return {
+      lines: Array.isArray(value) ? value.map(_sfLoreText) : (value == null ? [] : _sfLoreText(value).split(/\r?\n/)),
+      complex: complex,
+      tooltip: _sfLoreTooltip(target.entry, target.path)
+    };
+  }
+  function _ceOpenPreviewLore(request) {
+    var container = _sfActiveContainer;
+    var current = container && _ceCurrentEntryCtx(container);
+    if (!request || !current || !container.isConnected ||
+        (typeof isVisualMode !== 'undefined' && !isVisualMode) ||
+        (typeof currentFile !== 'undefined' && currentFile !== current.file) ||
+        current.loreEntryId !== request.loreEntryId || current.file !== request.file ||
+        current.section !== request.section || current.entryKey !== request.entryKey) return false;
+    var parsed = container._ceParsed;
+    var section = parsed.sections[container._ceUi.section];
+    var selected = section.entries[container._ceUi.entry];
+    var target = _cePreviewLoreTarget(parsed, section, selected);
+    if (!target) return false;
+    var path = target.path;
+    var raw = _sfValueAt(target.entry, path);
+    var value = _ceUnwrap(raw);
+    var rows = _cePreviewLoreRows(value);
+    var info = _cePreviewLoreInfo(target);
+    var contentValue = rows === value ? value : null;
+    var toValue = function (out) {
+      return typeof value === 'string' && !out.includes('\n') ? out : (out === '' ? [] : out.split('\n'));
+    };
+    var source = info.lines.join('\n');
+    if (rows !== value || info.complex) {
+      if (_ceIsWrap(raw)) path += '.v';
+      if (rows !== value) path += _ceIsWrap(value.lines) ? '.lines.v' : '.lines';
+    }
+    if (info.complex) {
+      var row = request.line;
+      if (!Number.isInteger(row) || row < 0 || row >= rows.length || info.lines[row] !== request.lineText) return false;
+      path += '.' + row;
+      contentValue = _ceUnwrap(rows[row]);
+      source = _sfLoreText(contentValue);
+      toValue = function (out) { return out; };
+    } else if (request.line != null) return false;
+    if (contentValue && typeof contentValue === 'object' && !Array.isArray(contentValue)) {
+      if (_ceIsWrap(_sfValueAt(target.entry, path))) path += '.v';
+      path += contentValue.content == null && contentValue.text != null ? '.text' : '.content';
+      toValue = function (out) { return out; };
+    }
+    return _sfOpenLoreEditor(container, parsed, target.section, target.entry, path, source, toValue, {
+      selectedEntry: selected,
+      verifyTarget: function () {
+        if (typeof isVisualMode !== 'undefined' && !isVisualMode) return false;
+        var currentTarget = _cePreviewLoreTarget(parsed, section, selected);
+        return currentTarget && currentTarget.entry === target.entry && currentTarget.path === target.path;
+      }
+    });
+  }
   function _cePreviewButtons(section) {
     if (!section || !_CE_PREVIEW_SECTIONS[section.base]) return '';
     if (typeof document !== 'undefined' && document.body && document.body.classList &&
@@ -4742,7 +5155,6 @@
     if (!cur) return;
     if (P.isOpen && P.isOpen()) {
       if (P.follow) { try { P.follow(cur); } catch (e) { /* 预览跟随失败不影响编辑 */ } }
-      return;
     }
     // 浮层没开但独立窗口开着 → 同步给独立窗口 (open() 在 detached 模式下也会走到 detach)
     if (P.isDetached && P.isDetached()) {
@@ -4757,16 +5169,19 @@
     var section = parsed.sections[ui.section];
     var entry = section && section.entries[ui.entry];
     if (!section || !entry) return null;
+    if (!_cePreviewIds.has(entry)) _cePreviewIds.set(entry, ++_cePreviewNextId);
     return {
       file: containerEl._ceFilePath,
       section: section.key,
       sectionBase: section.base,
       entryKey: entry.key,
       data: entry.data,
+      loreEntryId: _cePreviewIds.get(entry),
+      lore: _cePreviewLoreInfo(_cePreviewLoreTarget(parsed, section, entry)),
       scene: 'auto',
     };
   }
-  function _applyValue(entry, path, value, parsed, section) {
+  function _applyValue(entry, path, value, parsed, section, keepEmptyText) {
     if (path === '__key__') return; // 由 ce-rename 处理
     if (path === '__whole__') {
       entry.data = value;
@@ -4775,18 +5190,20 @@
       _sfMarkDirty(parsed || _sfLastParsed);
       return;
     }
+    // wholeList 子路径 (__whole__.0.target) 归一为相对 entry.data 根的路径
+    path = _sfStripWhole(path);
     var oldV = _getNested(entry.data, path);
     var existed = _getNested(entry.data, path) !== undefined;
-    if (value === undefined || value === null || value === '') {
+    if (value === undefined || value === null || (value === '' && !keepEmptyText)) {
       if (existed) {
         _deleteNested(entry.data, path);
         _sfMarkDirty(parsed || _sfLastParsed);
       }
       return;
     }
-    if (_ceIsWrap(oldV)) value = { __ceTag: oldV.__ceTag, v: value };
-    if (!existed) {
-      // 记录新键序
+    if (_ceIsWrap(oldV) && !_ceIsWrap(value)) value = { __ceTag: oldV.__ceTag, v: value };
+    if (!existed && !Array.isArray(entry.data)) {
+      // 记录新键序 (数组条目无键序概念)
       var topKey = _pathParts(path)[0];
       if (entry._rawOrder.indexOf(topKey) === -1) entry._rawOrder.push(topKey);
     }
@@ -4904,17 +5321,25 @@
         if (sfKind === 'map-key') {
           var okey = target.getAttribute('data-sf-okey');
           var nkey = target.value.trim();
-          if (!nkey) { target.classList.add('ce-invalid'); return; }
+          var muid = _sfUidOf(target);
+          var mapRec = muid ? (ui._sfUidMap || _sfUidMap)[muid] : null;
           var mkObj = path ? _getNested(entry.data, path) : entry.data;
+          if (!nkey || (mapRec && mapRec.def.positiveIntegerKeys &&
+              (!/^\+?\d+$/.test(nkey) || Number(nkey) <= 0 || Number(nkey) > 2147483647 ||
+              Object.keys(mkObj || {}).some(function (key) { return key !== okey && Number(key) === Number(nkey); })))) {
+            target.classList.add('ce-invalid');
+            return;
+          }
           if (mkObj && typeof mkObj === 'object' && !Array.isArray(mkObj)) {
             if (nkey !== okey) {
               if (Object.prototype.hasOwnProperty.call(mkObj, nkey)) { target.classList.add('ce-invalid'); return; }
-              mkObj[nkey] = mkObj[okey];
-              delete mkObj[okey];
+              var renamed = Object.fromEntries(Object.keys(mkObj).map(function (key) {
+                return [key === okey ? nkey : key, mkObj[key]];
+              }));
+              _applyValue(entry, path || '__whole__', renamed, parsed, section);
             }
           }
           target.classList.remove('ce-invalid');
-          var muid = _sfUidOf(target);
           if (muid) _sfRerender(muid, containerEl);
           if (ROOT.__keAutoSync) syncToSource(parsed);
           return;
@@ -4948,9 +5373,19 @@
           if (ROOT.__keAutoSync) syncToSource(parsed);
           return;
         }
+        if (_sfIsLore(path) && (sfType === 'lines' || sfType === 'lines-scalar' ||
+          (sfType === 'text' && target.closest('.ce-sf-mini-wrap')))) {
+          _applyValue(entry, path, _sfLoreValue(target.value, sfType), parsed, section, true);
+          if (ROOT.__keAutoSync) syncToSource(parsed);
+          return;
+        }
         if (sfType === 'number') {
-          var n2 = parseFloat(target.value);
-          val = isNaN(n2) ? undefined : n2;
+          var numberText = target.value.trim();
+          if (numberText) {
+            val = parseFloat(numberText);
+            if (isNaN(val)) { target.classList.add('ce-invalid'); return; }
+          }
+          target.classList.remove('ce-invalid');
         } else if (sfType === 'bool') {
           val = target.checked;
         } else if (sfType === 'lines') {
@@ -4961,6 +5396,14 @@
           var lsa = target.value.split('\n').map(function (l) { return l.replace(/\r$/, ''); })
             .filter(function (l) { return l.trim() !== ''; });
           val = lsa.length > 1 ? lsa : (lsa.length === 1 ? lsa[0] : undefined);
+        } else if (sfType === 'yaml-value') {
+          try {
+            val = YAML.load(target.value, { schema: _ceYamlSchema() });
+          } catch (error) {
+            target.classList.add('ce-invalid');
+            return;
+          }
+          target.classList.remove('ce-invalid');
         } else if (sfType === 'kv' || sfType === 'kv-rest') {
           var kr = _parseKvText(target.value);
           if (kr.bad) { target.classList.add('ce-invalid'); return; }
@@ -4985,13 +5428,11 @@
         } else if (sfType === 'string-scalar') {
           val = target.value;
         } else if (sfType === 'select') {
-          val = target.getAttribute('data-sf-num') ? parseFloat(target.value) : target.value;
+          val = target.value && target.getAttribute('data-sf-num') ? parseFloat(target.value) : target.value;
         } else {
           val = target.value;
         }
-        if (val !== undefined || sfType === 'kv' || sfType === 'kv-rest') {
-          if (val !== undefined) _applyValue(entry, path, val, parsed, section);
-        }
+        if (sfType !== 'kv-rest') _applyValue(entry, path, val, parsed, section);
         if (ROOT.__keAutoSync) syncToSource(parsed);
         return;
       }
@@ -5000,7 +5441,9 @@
       if (field) {
         if (field === '__key__') return; // 由 ce-rename 处理
         var type = target.getAttribute('data-ce-type');
-        if (type === 'number') {
+        if (_sfIsLore(field) && (type === 'lines' || type === 'lines-scalar')) {
+          _applyValue(entry, field, _sfLoreValue(target.value, type), parsed, section, true);
+        } else if (type === 'number') {
           var n = parseFloat(target.value);
           _applyValue(entry, field, isNaN(n) ? undefined : n, parsed, section);
         } else if (type === 'bool') {
@@ -5123,7 +5566,8 @@
       if (!newKey) return;
       var keyOnly = !!KEY_ONLY_SECTIONS[section.key];
       var valid = keyOnly ? KEY_ONLY_RE.test(newKey) :
-        (NS_RE.test(newKey.split(':')[0] || '') && PATH_RE.test(newKey.split(':')[1] || '') && newKey.indexOf(':') !== -1);
+        (section.base === 'damage_rules' && /^[a-z0-9_./-]+$/.test(newKey)) ||
+        (newKey.split(':').length === 2 && NS_RE.test(newKey.split(':')[0]) && PATH_RE.test(newKey.split(':')[1]));
       if (!valid) {
         target.classList.add('ce-invalid');
         return;
@@ -5144,7 +5588,16 @@
     var autoSyncHandler = function (e) {
       if (e.target && e.target.id === 'ce-autosync') {
         ROOT.__keAutoSync = e.target.checked;
+        return;
       }
+      var parsed = e.currentTarget._ceParsed;
+      var target = e.target;
+      var path = target && target.getAttribute &&
+        (target.getAttribute('data-sf-path') || target.getAttribute('data-ce-field'));
+      if (parsed && !parsed._isPopup && path &&
+          /(^|\.)(?:minecraft:)?(lore|item_name|custom_name|tooltip_style|rarity|material|item)(\.|$)/.test(path) &&
+          ROOT.CEPreviewPanel && ROOT.CEPreviewPanel.refreshEntry)
+        ROOT.CEPreviewPanel.refreshEntry(_ceCurrentEntryCtx(e.currentTarget));
     };
 
     // yaml-whole 高亮层: input 实时重绘, scroll 同步 (scroll 不冒泡, 用 capture)
@@ -5187,6 +5640,16 @@
   }
 
   // ---- 新建条目弹窗 ----
+  // 新建条目的初始值: 整条目列表 (wholeList, 如 damage_rules) 的值本身是数组,
+  // 其余段沿用空对象 {}. 之前一律给 {} 会让新条目先显示一条空规则。
+  function _sfNewEntryData(section) {
+    var base = section && section.base;
+    var type = TYPE_SECTIONS[base];
+    var schema = (type && _sfSchemas && _sfSchemas.sections) ? _sfSchemas.sections[type] : null;
+    if (schema && schema.wholeList) return [];
+    if (schema && schema.wholeValue) return '';
+    return {};
+  }
   function _showAddEntryModal(containerEl) {
     var parsed = containerEl._ceParsed;
     var ui = containerEl._ceUi;
@@ -5229,6 +5692,13 @@
     function syncKeyFields() {
       var s = parsed.sections[parseInt(secSel.value, 10)];
       var ko = !!(s && KEY_ONLY_SECTIONS[s.key]);
+      var damage = s && s.base === 'damage_rules';
+      var nsInput = document.getElementById('ce-add-ns');
+      var pathInput = document.getElementById('ce-add-path');
+      nsInput.placeholder = damage ? 'minecraft' : 'kangelitem';
+      pathInput.placeholder = damage ? 'player_attack' : 'white_horse';
+      if (damage) pathInput.setAttribute('list', 'ce-dl-damageTypes');
+      else pathInput.removeAttribute('list');
       nsWrap.style.display = ko ? 'none' : '';
       pathWrap.style.display = ko ? 'none' : '';
       idWrap.style.display = ko ? '' : 'none';
@@ -5244,8 +5714,14 @@
         if (!KEY_ONLY_RE.test(id)) { showErr(_t('craftengine.entryIdInvalid')); return; }
         key = id;
       } else {
-        var ns = document.getElementById('ce-add-ns').value.trim();
+        var nsInput = document.getElementById('ce-add-ns');
+        var ns = nsInput.value.trim() || nsInput.placeholder.trim();
         var p = document.getElementById('ce-add-path').value.trim();
+        if (target.base === 'damage_rules' && p.indexOf(':') !== -1) {
+          var separator = p.indexOf(':');
+          ns = p.slice(0, separator);
+          p = p.slice(separator + 1);
+        }
         if (!NS_RE.test(ns)) { showErr(_t('craftengine.entryNamespaceInvalid')); return; }
         if (!PATH_RE.test(p)) { showErr(_t('craftengine.entryPathInvalid')); return; }
         key = ns + ':' + p;
@@ -5253,7 +5729,7 @@
       for (var i = 0; i < target.entries.length; i++) {
         if (target.entries[i].key === key) { showErr(_t('craftengine.entryExists', { key: key })); return; }
       }
-      target.entries.push({ key: key, data: {}, _rawOrder: [] });
+      target.entries.push({ key: key, data: _sfNewEntryData(target), _rawOrder: [] });
       _sfMarkDirty(parsed);
       ui.section = secIdx;
       ui.entry = target.entries.length - 1;
@@ -5313,7 +5789,8 @@
       if (!key) { showErr(_t('craftengine.sectionEmpty')); return; }
       // 校验: 顶层分段键形如 items / items#1 (SECTION_BASE_RE), 且不与现有键重复
       var m = key.match(SECTION_BASE_RE);
-      if (!m || SECTION_KEYS.indexOf(m[1]) === -1) { showErr(_t('craftengine.sectionInvalid')); return; }
+      var base = m && _ceSectionBase(m[1]);
+      if (!base || SECTION_KEYS.indexOf(base) === -1) { showErr(_t('craftengine.sectionInvalid')); return; }
       for (var i = 0; i < parsed.sections.length; i++) {
         if (parsed.sections[i].key === key) { showErr(_t('craftengine.sectionExists', { key: key })); return; }
       }
@@ -5321,7 +5798,7 @@
       // 与 parse() 同构的 section 结构: 同步写入 sections + _topOrder, generateYAML 才会带上
       var sec = {
         key: key,
-        base: m[1],
+        base: base,
         segment: m[2] || '',
         entries: [],
         entryOrder: [],
@@ -5508,9 +5985,10 @@
       containerEl._ceYamlScrollHandler = null;
       _ceElemCleanup();
     }
-    var parsed = parse(content);
     var fname2 = String(filePath || '').replace(/\\/g, '/').split('/').pop() || '';
-    if (_looksLikeCeConfig(fname2, content)) {
+    var isConfig = _looksLikeCeConfig(fname2, content);
+    var parsed = parse(content, isConfig);
+    if (isConfig && !parsed.error) {
       parsed._isConfig = true;
       _projectConfigSections(parsed);
     }
@@ -5523,7 +6001,7 @@
     containerEl._ceFilePath = filePath;
     _ceElemScan(filePath);
     if (!containerEl._ceUi) containerEl._ceUi = { section: 0, entry: 0 };
-    containerEl._ceRenderFn = function () { _renderFromParsed(containerEl); };
+    containerEl._ceRenderFn = function (skipPreviewFollow) { _renderFromParsed(containerEl, skipPreviewFollow); };
     _bindEvents(containerEl);
     _sfUnbindHintIcons();
     _sfBindHintIcons();
@@ -5542,6 +6020,10 @@
     render: render,
     generateYAML: generateYAML,
     syncToSource: syncToSource,
+    openPreviewLore: _ceOpenPreviewLore,
+    previewLore: function (parsed, section, entry) {
+      return _cePreviewLoreInfo(_cePreviewLoreTarget(parsed, section, entry));
+    },
     // 诊断: 对已解析模型跑检查 (宿主源码模式/问题面板使用)
     validate: function (parsed, ctx) {
       if (typeof CEDiagnostics === 'undefined') return [];
@@ -5561,6 +6043,8 @@
       _sfInit();
       return Object.keys(_sfDatalistMap || {}).sort();
     },
+    // 新建条目的初始值 (回归测试/调试用): wholeList 段给数组, 其余给对象
+    newEntryData: function (section) { return _sfNewEntryData(section); },
     datalistSize: function (name) {
       _sfInit();
       return (_sfDatalistMap && _sfDatalistMap[name]) ? _sfDatalistMap[name].length : 0;
@@ -5577,4 +6061,11 @@
     onDone: _ceElemOnDone,
     fileKeys: _ceElemFileKeys,
   };
+  if (ROOT.electronAPI && ROOT.electronAPI.preview && ROOT.electronAPI.preview.onFromWindow) {
+    ROOT.electronAPI.preview.onFromWindow(function (message) {
+      if (!message || message.action !== 'editLore' || !message.request) return;
+      if (!_ceOpenPreviewLore(message.request) && typeof ROOT.updateStatus === 'function')
+        ROOT.updateStatus(_tf('preview.loreUnavailable', '条目或 Lore 已改变，请从当前条目重新打开预览。'));
+    });
+  }
 })();

@@ -134,6 +134,92 @@
     fluidStates: ['empty', 'water', 'lava'],
     attributeOperations: ['add_value', 'add_multiplied_base', 'add_multiplied_total'],
     attributeSlots: ['any', 'mainhand', 'offhand', 'hand', 'feet', 'legs', 'chest', 'head', 'body', 'saddle', 'equipment'],
+    // Vanilla registry IDs mirrored from CraftEngine's current and legacy attribute bridges.
+    vanillaAttributes: [
+      'minecraft:armor', 'minecraft:armor_toughness', 'minecraft:attack_damage', 'minecraft:attack_knockback',
+      'minecraft:attack_speed', 'minecraft:block_break_speed', 'minecraft:block_interaction_range',
+      'minecraft:burning_time', 'minecraft:camera_distance', 'minecraft:entity_interaction_range',
+      'minecraft:explosion_knockback_resistance', 'minecraft:fall_damage_multiplier', 'minecraft:flying_speed',
+      'minecraft:follow_range', 'minecraft:gravity', 'minecraft:jump_strength', 'minecraft:knockback_resistance',
+      'minecraft:luck', 'minecraft:max_absorption', 'minecraft:max_health', 'minecraft:mining_efficiency',
+      'minecraft:movement_efficiency', 'minecraft:movement_speed', 'minecraft:oxygen_bonus',
+      'minecraft:safe_fall_distance', 'minecraft:scale', 'minecraft:spawn_reinforcements',
+      'minecraft:sneaking_speed', 'minecraft:step_height', 'minecraft:submerged_mining_speed',
+      'minecraft:sweeping_damage_ratio', 'minecraft:tempt_range', 'minecraft:water_movement_efficiency',
+      'minecraft:waypoint_receive_range', 'minecraft:waypoint_transmit_range',
+      'minecraft:generic.armor', 'minecraft:generic.armor_toughness', 'minecraft:generic.attack_damage',
+      'minecraft:generic.attack_knockback', 'minecraft:generic.attack_speed', 'minecraft:generic.flying_speed',
+      'minecraft:generic.follow_range', 'minecraft:generic.knockback_resistance', 'minecraft:generic.luck',
+      'minecraft:generic.max_absorption', 'minecraft:generic.max_health', 'minecraft:generic.movement_efficiency',
+      'minecraft:generic.scale', 'minecraft:generic.step_height', 'minecraft:generic.jump_strength',
+      'minecraft:player.entity_interaction_range', 'minecraft:player.block_interaction_range',
+      'minecraft:zombie.spawn_reinforcements', 'minecraft:player.block_break_speed', 'minecraft:generic.gravity',
+      'minecraft:generic.safe_fall_distance', 'minecraft:generic.fall_damage_multiplier',
+      'minecraft:generic.burning_time', 'minecraft:generic.explosion_knockback_resistance',
+      'minecraft:player.mining_efficiency', 'minecraft:generic.oxygen_bonus', 'minecraft:player.sneaking_speed',
+      'minecraft:player.submerged_mining_speed', 'minecraft:player.sweeping_damage_ratio',
+      'minecraft:generic.water_movement_efficiency'
+    ],
+    // Static fallback suggestions; the selected game's resource index merges its full entity registry.
+    entities: [
+      'minecraft:player', 'minecraft:allay', 'minecraft:armor_stand', 'minecraft:arrow', 'minecraft:axolotl',
+      'minecraft:bat', 'minecraft:bee', 'minecraft:blaze', 'minecraft:bogged', 'minecraft:breeze', 'minecraft:camel',
+      'minecraft:armadillo', 'minecraft:happy_ghast', 'minecraft:boat', 'minecraft:oak_boat', 'minecraft:spruce_boat',
+      'minecraft:birch_boat', 'minecraft:jungle_boat', 'minecraft:acacia_boat', 'minecraft:dark_oak_boat',
+      'minecraft:mangrove_boat', 'minecraft:cherry_boat', 'minecraft:pale_oak_boat', 'minecraft:bamboo_raft',
+      'minecraft:chest_boat', 'minecraft:oak_chest_boat', 'minecraft:spruce_chest_boat', 'minecraft:birch_chest_boat', 'minecraft:jungle_chest_boat',
+      'minecraft:acacia_chest_boat', 'minecraft:dark_oak_chest_boat', 'minecraft:mangrove_chest_boat', 'minecraft:cherry_chest_boat',
+      'minecraft:pale_oak_chest_boat', 'minecraft:bamboo_chest_raft', 'minecraft:command_block_minecart', 'minecraft:spawner_minecart',
+      'minecraft:cat', 'minecraft:cave_spider', 'minecraft:chicken', 'minecraft:cod', 'minecraft:cow', 'minecraft:creeper',
+      'minecraft:dolphin', 'minecraft:donkey', 'minecraft:dragon_fireball', 'minecraft:drowned', 'minecraft:elder_guardian',
+      'minecraft:ender_crystal', 'minecraft:ender_dragon', 'minecraft:ender_pearl', 'minecraft:enderman', 'minecraft:endermite',
+      'minecraft:evoker', 'minecraft:evoker_fangs', 'minecraft:experience_bottle', 'minecraft:experience_orb',
+      'minecraft:eye_of_ender', 'minecraft:falling_block', 'minecraft:fireball', 'minecraft:firework_rocket',
+      'minecraft:fishing_bobber', 'minecraft:fox', 'minecraft:frog', 'minecraft:ghast', 'minecraft:giant',
+      'minecraft:glow_item_frame', 'minecraft:glow_squid', 'minecraft:goat', 'minecraft:guardian', 'minecraft:hoglin',
+      'minecraft:horse', 'minecraft:husk', 'minecraft:illusioner', 'minecraft:interaction', 'minecraft:iron_golem',
+      'minecraft:item', 'minecraft:item_frame', 'minecraft:leash_knot', 'minecraft:lightning_bolt', 'minecraft:llama',
+      'minecraft:llama_spit', 'minecraft:magma_cube', 'minecraft:marker', 'minecraft:minecart', 'minecraft:mooshroom',
+      'minecraft:mule', 'minecraft:ocelot', 'minecraft:painting', 'minecraft:panda', 'minecraft:parrot', 'minecraft:phantom',
+      'minecraft:pig', 'minecraft:piglin', 'minecraft:piglin_brute', 'minecraft:pillager', 'minecraft:polar_bear',
+      'minecraft:potion', 'minecraft:pufferfish', 'minecraft:rabbit', 'minecraft:ravager', 'minecraft:salmon', 'minecraft:sheep',
+      'minecraft:shulker', 'minecraft:shulker_bullet', 'minecraft:silverfish', 'minecraft:skeleton', 'minecraft:skeleton_horse',
+      'minecraft:slime', 'minecraft:small_fireball', 'minecraft:sniffer', 'minecraft:snow_golem', 'minecraft:snowball',
+      'minecraft:spectral_arrow', 'minecraft:spider', 'minecraft:squid', 'minecraft:stray', 'minecraft:strider',
+      'minecraft:tadpole', 'minecraft:trader_llama', 'minecraft:trident', 'minecraft:tropical_fish', 'minecraft:turtle',
+      'minecraft:vex', 'minecraft:villager', 'minecraft:vindicator', 'minecraft:wandering_trader', 'minecraft:warden',
+      'minecraft:witch', 'minecraft:wither', 'minecraft:wither_skeleton', 'minecraft:wither_skull', 'minecraft:wolf',
+      'minecraft:zoglin', 'minecraft:zombie', 'minecraft:zombie_horse', 'minecraft:zombie_villager', 'minecraft:zombified_piglin',
+      'minecraft:area_effect_cloud', 'minecraft:chest_minecart', 'minecraft:egg', 'minecraft:furnace_minecart',
+      'minecraft:hopper_minecart', 'minecraft:wind_charge', 'minecraft:breeze_wind_charge'
+    ],
+    entityTags: [
+      '#minecraft:skeletons', '#minecraft:undead', '#minecraft:raiders',
+      '#minecraft:arrows', '#minecraft:beehive_inhabitors', '#minecraft:impact_projectiles'
+    ],
+    // 自定义属性系统的运算方式 (带命名空间写法, attribute operations 列表常用)
+    attributeOperationIds: ['minecraft:add_value', 'minecraft:add_multiplied_base', 'minecraft:add_multiplied_total'],
+    // 修饰符生效槽位 / 槽位组 (EquipmentSlotGroup)
+    attributeSlotGroups: ['any', 'mainhand', 'offhand', 'hand', 'head', 'chest', 'legs', 'feet', 'armor', 'body', 'saddle'],
+    // 套装计数用实际槽位 (EquipmentSetSlot)
+    attributeSetSlots: ['mainhand', 'offhand', 'head', 'chest', 'legs', 'feet', 'body', 'saddle'],
+    // 伤害规则顶层的原版伤害类型 (wiki attribute/damage-formula 列出的常用值)
+    damageTypes: [
+      'minecraft:player_attack', 'minecraft:mob_attack', 'minecraft:mob_attack_no_aggro',
+      'minecraft:arrow', 'minecraft:trident', 'minecraft:thrown', 'minecraft:mob_projectile',
+      'minecraft:fireball', 'minecraft:unattributed_fireball', 'minecraft:wither_skull',
+      'minecraft:wind_charge', 'minecraft:sonic_boom', 'minecraft:spear', 'minecraft:mace_smash',
+      'minecraft:magic', 'minecraft:indirect_magic', 'minecraft:dragon_breath', 'minecraft:thorns',
+      'minecraft:explosion', 'minecraft:player_explosion', 'minecraft:fall', 'minecraft:falling_anvil',
+      'minecraft:falling_block', 'minecraft:falling_stalactite', 'minecraft:stalagmite',
+      'minecraft:cactus', 'minecraft:sweet_berry_bush', 'minecraft:sting', 'minecraft:campfire',
+      'minecraft:on_fire', 'minecraft:in_fire', 'minecraft:lava', 'minecraft:hot_floor',
+      'minecraft:freeze', 'minecraft:lightning_bolt', 'minecraft:wither', 'minecraft:drown',
+      'minecraft:starve', 'minecraft:cramming', 'minecraft:fly_into_wall', 'minecraft:in_wall',
+      'minecraft:out_of_world', 'minecraft:outside_border', 'minecraft:generic',
+      'minecraft:generic_kill', 'minecraft:bad_respawn_point', 'minecraft:ender_pearl',
+      'minecraft:dry_out', 'minecraft:fireworks', 'minecraft:spit', 'minecraft:sulfur_cube_hot',
+    ],
   };
 
   // ============ 条件类型 (wiki reference/conditions.mdx) ============
@@ -761,7 +847,7 @@
   S.constants.glowColors = ['#000000', '#FF0000', '#FF8000', '#FFFF00', '#80FF00', '#00FF00', '#00FF80',
     '#00FFFF', '#0080FF', '#0000FF', '#8000FF', '#FF00FF', '#FF0080', '#FFFFFF'];
   S.constants.equipmentSlots = ['main_hand', 'off_hand', 'head', 'chest', 'legs', 'feet', 'body', 'saddle', 'any'];
-  S.constants.enchantOperations = ['ADD', 'MULTIPLY_BASE', 'MULTIPLY_TOTAL'];
+  S.constants.vanillaAttributeOperations = ['add_value', 'add_multiplied_base', 'add_multiplied_total'];
   S.constants.bannerColors = ['white', 'orange', 'magenta', 'light_blue', 'yellow', 'lime', 'pink', 'gray',
     'light_gray', 'cyan', 'purple', 'blue', 'brown', 'green', 'red', 'black'];
   S.constants.headKinds = ['SKULL', 'PLAYER', 'BLOCK', 'CREEPER', 'DRAGON', 'PIGLIN', 'SKELETON', 'WITHER_SKELETON', 'ZOMBIE'];
@@ -901,8 +987,8 @@
   var WRITTEN_PAGE_UNION = { type: 'union', noTypeKey: true, allowScalar: { type: 'text' }, label: l('页', 'Page'), types: WRITTEN_PAGE_TYPES };
   var ATTR_MOD_FIELDS = [
     f('type', '属性', 'Attribute', 'text', { hint: l('如 minecraft:max_health', 'e.g. minecraft:max_health') }),
-    f('amount', '数值', 'Amount', 'number'),
-    f('operation', '操作', 'Operation', 'select', { options: S.constants.enchantOperations }),
+    f('amount', '数值', 'Amount', 'yamlValue', { hint: l('必填; 固定数字或 CraftEngine Number Format 数字提供器/表达式', 'Required; fixed number or CraftEngine Number Format provider/expression') }),
+    f('operation', '操作', 'Operation', 'select', { options: S.constants.vanillaAttributeOperations }),
     f('id', 'ID', 'ID', 'text'),
     f('slot', '槽位', 'Slot', 'select', { options: S.constants.equipmentSlots }),
   ];
@@ -992,7 +1078,7 @@
   var ITEM_APPEARANCE_TYPES = {
     item_name: { label: l('物品名 (item_name)', 'Item Name'), widget: { type: 'text', label: l('物品名', 'Item Name'), mini: true } },
     custom_name: { label: l('自定义名 (custom_name)', 'Custom Name'), widget: { type: 'text', label: l('自定义名', 'Custom Name'), mini: true } },
-    lore: { label: l('Lore', 'Lore'), widget: { type: 'union', noTypeKey: true, defaultKey: 'simple', keepKey: true, label: l('Lore', 'Lore'), types: {
+    lore: { label: l('Lore', 'Lore'), widget: { type: 'union', noTypeKey: true, defaultKey: 'simple', keepKey: true, multilineItems: true, label: l('Lore', 'Lore'), types: {
       simple: { label: l('普通定义', 'Simple'), widget: { type: 'lines', label: l('Lore', 'Lore'), mini: true, hint: l('每行一条描述文本', 'One line each') } },
       complex: { label: l('复杂定义', 'Complex'), widget: { type: 'listOf', itemType: LORE_LINE_UNION, label: l('Lore', 'Lore') } },
     } } },
@@ -1016,7 +1102,7 @@
     use_remainder: { label: l('使用剩余 (use_remainder)', 'Use Remainder'), widget: USE_REMAINDER_UNION },
     unbreakable: { label: l('不可破坏 (unbreakable)', 'Unbreakable'), widget: UNBREAKABLE_UNION },
     max_damage: { label: l('最大耐久 (max_damage)', 'Max Damage'), widget: { type: 'number', label: l('最大耐久', 'Max Damage') } },
-    attribute_modifiers: { label: l('属性修饰 (attribute_modifiers)', 'Attribute Modifiers'), widget: { type: 'listOf', itemType: { type: 'object', fields: ATTR_MOD_FIELDS, label: l('修饰', 'Modifier') }, label: l('属性修饰', 'Attribute Modifiers') } },
+    attribute_modifiers: { label: l('属性修饰 (attribute_modifiers)', 'Attribute Modifiers'), widget: { type: 'listOf', aliases: ['attribute_modifiers', 'attributes'], itemType: { type: 'object', fields: ATTR_MOD_FIELDS, label: l('修饰', 'Modifier') }, label: l('属性修饰', 'Attribute Modifiers') } },
     enchantment: { label: l('附魔 (enchantment)', 'Enchantment'), widget: { type: 'union', noTypeKey: true, label: l('附魔', 'Enchantment'), types: {
       map: { label: l('附魔映射', 'Enchantment Map'), widget: { type: 'mapOf', valueType: { type: 'scalar' }, label: l('附魔映射', 'Enchantments'), hint: l('键: 附魔 ID, 值: 等级 (如 minecraft:sharpness: 3)', 'Key: enchantment id, value: level (e.g. minecraft:sharpness: 3)') } },
       merge: { label: l('合并附魔 (merge)', 'Merge'), widget: { type: 'object', fields: [
@@ -1538,6 +1624,256 @@
     steps: { label: l('步骤列表', 'Steps'), widget: { type: 'listOf', itemType: { type: 'union', types: UPDATER_STEP_TYPES, label: l('步骤', 'Step') }, label: l('步骤', 'Steps') } },
   };
 
+  // ============ 属性系统 (attribute) ============
+  // 数据源: wiki docs/configuration/attribute/*.mdx + CraftEngine dev 源码 core/attribute/**
+  // 元素类型: attributes / attribute_operations / equipment_sets / damage_rules
+  // 注意: 本段的「属性修饰符」指自定义属性 (物品 settings.attribute_modifiers),
+  //       与物品 data.attribute_modifiers 的原版属性组件不是同一套 (后者见 ATTR_MOD_FIELDS)。
+  var ATTR_VANILLA_OPS = S.constants.attributeOperations;
+  var ATTR_SCOPES = ['entity', 'weapon'];
+  var ATTR_SET_SLOTS = S.constants.attributeSetSlots;
+  var ATTR_CONDITION_ALIASES = ['condition', 'conditions'];
+
+  function attrConditions(hint) {
+    return f('conditions', '条件', 'Conditions', 'listOf', {
+      aliases: ATTR_CONDITION_ALIASES, allowSingle: true,
+      itemType: { type: 'union', negatable: true, typeNamespace: 'craftengine', types: COND_TYPES },
+      label: l('条件', 'Conditions'), hint: hint,
+    });
+  }
+
+  function attrTransform(hint) {
+    return f('transform', '转换表达式', 'Transform', 'union', {
+      label: l('转换表达式', 'Transform'), hint: hint,
+      defaultKey: '__scalar', implicitType: 'expression', typeNamespace: 'craftengine',
+      allowScalar: { type: 'textarea', expressionEditor: 'value' },
+      scalarMapping: { type: 'expression', field: 'expression' },
+      types: {
+        expression: { label: l('表达式 (expression)', 'Expression'), fields: [
+          f('expression', '表达式', 'Expression', 'textarea', { expressionEditor: 'value' }),
+        ] },
+      },
+    });
+  }
+
+  // base: 直接写数字 = 固定值; 写对象则用 type 选择来源
+  var ATTR_BASE_TYPES = {
+    constant: { label: l('固定值 (constant)', 'Constant'), fields: [
+      f('value', '数值', 'Value', 'scalar', { hint: l('必填; 作为该属性的固定基础值', 'Required fixed base value for this attribute') }),
+    ] },
+    vanilla: { label: l('实体原版属性 (vanilla)', 'Vanilla Attribute'), fields: [
+      f('attribute', '原版属性', 'Attribute', 'text', { datalist: 'vanillaAttributes', hint: l('必填, 读取该实体当前原版属性值; 自动提示包含当前版 minecraft:armor 等及 CE 支持的旧版 generic./player./zombie.* ID', 'Required vanilla attribute ID to read from the entity; suggestions include current minecraft:armor IDs and CE legacy generic./player./zombie.* IDs') }),
+      f('fallback', '回退值', 'Fallback', 'scalar', { hint: l('实体没有该原版属性实例时使用; 默认 0', 'Used when the entity has no such vanilla attribute instance; default 0') }),
+      attrTransform(l('读取原版基础值后转换; 唯一变量是 value; 省略时原值不变, 如 value * 0.5', 'Transforms the read vanilla base value; only variable is value; omit to keep it unchanged, e.g. value * 0.5')),
+      f('update_interval', '检查周期 (tick)', 'Update Interval', 'number', { hint: l('默认 20 tick; 仅正数会定期轮询原版基础值; 该实体还需被 entity.tracking 追踪', 'Default 20 ticks; only positive values poll for base changes; the entity must also be tracked by entity.tracking') }),
+    ] },
+    by_entity_type: { label: l('实体类型默认值 (by_entity_type)', 'By Entity Type'), fields: [
+      f('attribute', '原版属性', 'Attribute', 'text', { datalist: 'vanillaAttributes', hint: l('必填, 查询该实体类型的原版默认基础值; 自动提示包含当前版与 CE 支持的旧版属性 ID', 'Required vanilla attribute ID; reads the entity type default base value, with current and CE-supported legacy IDs suggested') }),
+      f('fallback', '回退值', 'Fallback', 'scalar', { hint: l('实体类型没有该默认属性值时使用; 默认 0', 'Used when the entity type has no default for this attribute; default 0') }),
+      attrTransform(l('默认不转换; 转换表达式唯一变量为 value, 如 value * 0.25', 'No transform by default; only variable is value, e.g. value * 0.25')),
+    ] },
+  };
+
+  // sync 条目: 目标原版属性 + 原版运算 + 数值来源 (value / base 表达式, delta, ratio)
+  var ATTR_SYNC_TYPES = {
+    expression: { label: l('表达式 (expression)', 'Expression'), fields: [
+      f('expression', '表达式', 'Expression', 'textarea', { expressionEditor: 'sync', hint: l('自定义同步数值; 变量 value = 限制后的有效属性值, base = 本次基础值; 默认直接使用 value', 'Custom sync amount; value is the constrained effective attribute, base is this calculation base; defaults to value') }),
+    ] },
+    delta: { label: l('相对基础值增减 (delta)', 'Delta (value - base)') },
+    ratio: { label: l('相对基础值倍数 (ratio)', 'Ratio (value / base)') },
+  };
+  var ATTR_SYNC_FIELDS = [
+    f('target', '目标原版属性', 'Target', 'text', { datalist: 'vanillaAttributes', hint: l('必填; 原版属性 ID, 如 minecraft:max_health; 目标实体没有该属性时此同步项会跳过', 'Required vanilla attribute ID, e.g. minecraft:max_health; skipped if the entity lacks it') }),
+    f('operation', '原版运算', 'Operation', 'select', { options: ATTR_VANILLA_OPS, optionAliases: {}, hint: l('必填; 目标原版属性修饰符的运算: add_value / add_multiplied_base / add_multiplied_total', 'Required modifier operation on the vanilla target: add_value / add_multiplied_base / add_multiplied_total') }),
+    f('value', '数值来源', 'Value', 'union', { implicitType: 'expression', typeNamespace: 'craftengine', scalarMapping: { type: 'expression', field: 'expression' }, allowScalar: { type: 'textarea', expressionEditor: 'sync', placeholder: l('value', 'value'), hint: l('表达式变量: value = 有效值, base = 基础值; 默认 value', 'Expression variables: value = effective value, base = base value; defaults to value') }, label: l('数值来源', 'Value'), types: ATTR_SYNC_TYPES, hint: l('默认 value; delta = value - base, ratio = value / base (base 不可为 0), expression 可使用 value/base; 结果作为原版修饰量, 再由 operation 计算', 'Defaults to value; delta = value - base; ratio = value / base (base must not be 0); expression can use value/base; the result is passed as the vanilla modifier amount') }),
+  ];
+
+  // 自定义属性修饰符 (物品 settings.attribute_modifiers 与套装档位 attribute 共用)
+  function ceAttrModifierFields(withSlot, idHintZh, idHintEn) {
+    var amountHint = withSlot
+      ? l('必填; 固定数字或 Number Format 数字提供器/表达式; 动态值按 update_interval 重算, 直接用随机范围会反复重掷, 要持久随机值请用 item.data.random_values 再引用 <arg:item.random.ID:0>', 'Required number or Number Format provider/expression; dynamic values recalculate at update_interval, so direct random ranges reroll—use item.data.random_values for persistent item rolls')
+      : l('必填; 固定数字或 Number Format 数字提供器/表达式; 动态数值会按 update_interval 在实体上下文中重新计算', 'Required number or Number Format provider/expression; dynamic values are recalculated in the entity context at update_interval');
+    var flds = [
+      f('type', '属性', 'Attribute', 'text', { datalist: 'customAttributes', hint: l('目标自定义属性 ID, 如 demo:might', 'Target custom attribute id, e.g. demo:might') }),
+      f('id', '修饰符 ID', 'Modifier ID', 'text', { hint: l(idHintZh + '；该 ID 在同一属性中必须唯一且保持稳定, 用于装备更新、替换和移除', idHintEn + '; must be unique within the attribute and stable for update, replacement, and removal') }),
+      f('amount', '数值', 'Amount', 'yamlValue', { hint: amountHint }),
+      f('operation', '运算方式', 'Operation', 'text', { datalist: 'attributeOperationIds', hint: l('必填; 内置 minecraft:add_value / add_multiplied_base / add_multiplied_total, 或 attribute_operations 中定义的自定义 ID; 必须出现在目标属性 operations 管线中才会参与计算', 'Required: one of the three built-ins or a custom attribute_operations ID; the target attribute must include it in its operations pipeline') }),
+      f('scope', '作用域', 'Scope', 'select', { options: ATTR_SCOPES, optionAliases: {}, hint: l('entity (默认): 装备期间应用到持有者属性; weapon: 仅伤害公式读取攻击者属性时合并, 不显示在属性面板; PlaceholderAPI 仅在 +weapon 模式合并 weapon 修饰符; 武器贡献从 0 独立跑运算管线, 通常先用 add_value 建立值; 弓箭使用发射时记录的武器', 'entity (default) applies to the holder while equipped; weapon merges only when damage formulas read the attacker and is excluded from PlaceholderAPI except +weapon mode; it runs its pipeline from 0 (usually start with add_value); projectiles use the firing weapon') }),
+    ];
+    if (withSlot) {
+      flds.push(f('slot', '生效槽位', 'Slot', 'text', { datalist: 'attributeSlotGroups', hint: l('必填; 可用槽位组 any / hand / armor 或 mainhand / offhand / head / chest / legs / feet / body / saddle; API 注册的自定义槽位组也可用', 'Required; built-ins: any / hand / armor and mainhand / offhand / head / chest / legs / feet / body / saddle; API-registered slot groups are also accepted') }));
+    }
+    flds.push(f('update_interval', '检查周期 (tick)', 'Update Interval', 'number', { aliases: withSlot ? [] : ['update_interval', 'update-interval'], hint: l('仅动态数值或配置条件时使用; 默认每 20 tick 重算/检查一次; 间隔越小响应越快但开销越高', 'Used only for dynamic amounts or conditions; defaults to every 20 ticks; smaller intervals react faster but cost more') }));
+    flds.push(attrConditions(l('可省略; 配置后所有条件均满足时修饰符才参与计算', 'Optional; when present, every condition must pass for the modifier to participate')));
+    return flds;
+  }
+
+  // 单个函数或函数列表 (套装档位事件)
+  function attrFunctionOrList(key, zh, en, hintZh, hintEn) {
+    return f(key, zh, en, 'union', { noTypeKey: true, label: l(zh, en), hint: l(hintZh, hintEn), types: {
+      single: { label: l('单个函数', 'Single Function'), widget: { type: 'union', typeNamespace: 'craftengine', types: FN_TYPES, label: l('函数', 'Function') } },
+      list: { label: l('函数列表', 'Function List'), widget: { type: 'listOf', itemType: { type: 'union', typeNamespace: 'craftengine', types: FN_TYPES, label: l('函数', 'Function') }, label: l('函数', 'Functions') } },
+    } });
+  }
+
+  // attributes: 属性定义
+  SECTIONS.attribute = {
+    fields: [
+      f('base', '基础值', 'Base', 'union', {
+        typeNamespace: 'craftengine', scalarMapping: { type: 'constant', field: 'value' },
+        allowScalar: { type: 'scalar', placeholder: l('如 5', 'e.g. 5'), hint: l('直接写数字 = 固定基础值 (等同于 constant)', 'A bare number = constant base value') },
+        label: l('基础值来源', 'Base Value Source'),
+        types: ATTR_BASE_TYPES,
+        hint: l('固定数字或 constant / vanilla / by_entity_type 提供器; 默认 0; 读取当前实体值的 vanilla 会定期更新且要求实体被追踪; 派生属性不要配置 base', 'Number or constant / vanilla / by_entity_type source; defaults to 0; vanilla reads and polls a tracked entity; derived attributes must not define base'),
+      }),
+      f('derived', '派生表达式', 'Derived', 'union', {
+        implicitType: 'expression', typeNamespace: 'craftengine', scalarMapping: { type: 'expression', field: 'expression' },
+        allowScalar: { type: 'textarea', expressionEditor: 'derived', hint: l('直接输入由其它自定义属性 ID 组成的表达式, 如 demo:might * (1 + demo:critical_chance)', 'Enter an expression using other custom attribute IDs, e.g. demo:might * (1 + demo:critical_chance)') },
+        label: l('派生表达式', 'Derived Expression'),
+        types: {
+          expression: { label: l('表达式 (expression)', 'Expression'), fields: [
+            f('expression', '表达式', 'Expression', 'textarea', { expressionEditor: 'derived', hint: l('引用同文件或其它配置文件中的属性 ID; 可引用其它派生属性, 但禁止直接/间接循环引用; 按当前有效值计算', 'References attribute IDs from any file; can reference other derived attributes but direct/indirect cycles are forbidden; uses their current effective values') }),
+          ] },
+        },
+        hint: l('读取派生属性时即时计算; 不配置 base / operations / sync, 也不要直接给它添加物品/套装修饰符; constraint 与 entities 仍生效', 'Computed when read; do not configure base / operations / sync or modify it directly from items/sets; constraint and entities still apply'),
+      }),
+      f('constraint', '取值限制', 'Constraint', 'object', { fields: [
+        f('min', '下限 (含)', 'Min', 'scalar', { hint: l('包含该边界; 若 constraint 存在但省略 min, 当前实现使用 Double.MIN_VALUE (最小正数), 不适合允许负数的属性', 'Inclusive; if omitted while constraint exists, current implementation uses Double.MIN_VALUE (smallest positive value), unsuitable when negatives are allowed') }),
+        f('max', '上限 (含)', 'Max', 'scalar', { hint: l('包含该边界; constraint 存在时建议始终同时填写 min 和 max', 'Inclusive; specify both min and max whenever constraint is present') }),
+      ], label: l('取值限制', 'Constraint'), hint: l('在运算或派生表达式计算完成后限制最终值; 不写整个 constraint = 不限制; 配置后省略 min/max 分别落到 Java Double.MIN_VALUE/Double.MAX_VALUE', 'Clamps the final value after operations/derived evaluation; omit the whole constraint for no limit; when present, omitted bounds use Java Double.MIN_VALUE/Double.MAX_VALUE') }),
+      f('operations', '运算管线', 'Operations', 'lines', { picker: 'attributeOperationIds', hint: l('每行一个 operation ID, 自上而下分阶段; 仅列出的操作会生效; 留空默认 add_value → add_multiplied_base → add_multiplied_total; 每种运算按 current + amount / current + 阶段 base × amount / current × (1 + amount) 计算; 阶段 base 在阶段开始时捕获并由同阶段共享', 'One operation ID per line, processed top to bottom; omitted operations are disabled; default order is add_value → add_multiplied_base → add_multiplied_total; each operation computes current + amount / current + stage base × amount / current × (1 + amount); stage base is captured at stage start and shared by modifiers in that stage') }),
+      f('entities', '适用实体', 'Entities', 'lines', { picker: 'entityTargets', hint: l('每行一个实体 ID 或以 # 开头的实体类型标签 (如 #minecraft:skeletons); 未写或空列表 = 所有实体; 决定哪些实体拥有该属性, 与 config.yml 的 entity.tracking 是否实时追踪是两回事', 'One entity ID or # entity-type tag per line (e.g. #minecraft:skeletons); omitted/empty means all entities; controls applicability, independently of real-time entity.tracking') }),
+      f('sync', '同步到原版属性', 'Sync To Vanilla', 'listOf', {
+        allowSingle: true,
+        itemType: { type: 'object', fields: ATTR_SYNC_FIELDS, label: l('同步项', 'Sync Entry') },
+        label: l('同步到原版属性', 'Sync To Vanilla'),
+        hint: l('自定义属性不会自动改变原版生命/速度/攻击力; 每项需指定 vanilla target 与 operation; 目标实体没有属性时跳过; 同步 max_health 会按比例调整当前生命值 (如 10/20 → 15/30)', 'Custom attributes do not automatically change vanilla health/speed/damage; each entry needs a target and operation; absent targets are skipped; max_health sync preserves current health percentage (e.g. 10/20 → 15/30)'),
+      }),
+    ],
+  };
+
+  // attribute_operations: 自定义运算方式
+  SECTIONS.attributeOperation = {
+    fields: [
+      f('expression', '表达式', 'Expression', 'textarea', { expressionEditor: 'operation', hint: l('必填; 每个使用此 operation 的修饰符执行一次; base = 本阶段开始值 (该阶段内不变), current = 当前修饰前的值, amount = 修饰量; 表达式结果成为新 current; 失败时该修饰符不改变 current 并记录警告; 同阶段顺序不保证稳定', 'Required; runs once per modifier; base is the stage-start value (constant within the stage), current is the pre-modifier value, amount is the modifier amount; result becomes current; on failure current is unchanged and a warning is logged; modifier iteration order within a stage is not stable') }),
+    ],
+  };
+
+  // equipment_sets: 套装档位奖励
+  var ATTR_SET_POTION_FIELDS = [
+    f('type', '药水效果', 'Potion Effect', 'text', { datalist: 'potionEffects', hint: l('如 minecraft:night_vision', 'e.g. minecraft:night_vision') }),
+    f('amplifier', '倍率', 'Amplifier', 'number', { hint: l('从 0 开始: 0 = I 级, 1 = II 级; 默认 0, 同类型效果取最高等级', 'Zero-based: 0 = level I, 1 = level II; default 0; highest amplifier of the same type wins') }),
+    f('ambient', '环境样式', 'Ambient', 'bool', { hint: l('是否使用环境效果外观; 默认 false', 'Ambient effect appearance; default false') }),
+    f('particles', '显示粒子', 'Particles', 'bool', { hint: l('是否显示粒子; 默认 true', 'Show particles; default true') }),
+    f('show_icon', '显示图标', 'Show Icon', 'bool', { hint: l('是否显示 HUD 状态图标; 默认 true', 'Show the HUD icon; default true') }),
+    f('update_interval', '检查周期 (tick)', 'Update Interval', 'number', { hint: l('仅配置 conditions 时用于重新检查; 默认 20 tick', 'Rechecked only when conditions exist; default 20 ticks') }),
+    attrConditions(l('可省略; 配置后所有条件均满足才维持该效果', 'Optional; when present, all conditions must pass to maintain the effect')),
+  ];
+  var ATTR_SET_EVENTS_FIELDS = [
+    attrFunctionOrList('activate', '进入档位', 'Activate', '进入该档位时执行一次; 默认空操作', 'Runs once when entering the tier'),
+    attrFunctionOrList('deactivate', '离开档位', 'Deactivate', '离开该档位时执行一次; 默认空操作', 'Runs once when leaving the tier'),
+  ];
+  var ATTR_SET_TIER_FIELDS = [
+    f('attribute', '属性修饰符', 'Attribute Modifiers', 'listOf', {
+      allowSingle: true,
+      itemType: { type: 'object', fields: ceAttrModifierFields(false, '唯一且稳定的修饰符 ID, 如 demo:set/guardian/ward', 'Unique & stable modifier id'), label: l('修饰符', 'Modifier') },
+      label: l('属性修饰符', 'Attribute Modifiers'),
+      hint: l('字段与物品 attribute_modifiers 基本相同, 但不需要 slot (由档位控制生效); 套装奖励通常用 scope: entity, 不要用 weapon', 'Like item attribute_modifiers but without slot (the tier controls activation); use entity scope for set bonuses, not weapon'),
+    }),
+    f('potion_effects', '药水效果', 'Potion Effects', 'listOf', { aliases: ['potion_effect', 'potion-effect', 'potion_effects', 'potion-effects'], allowSingle: true, itemType: { type: 'object', fields: ATTR_SET_POTION_FIELDS, label: l('药水效果', 'Potion Effect') }, label: l('药水效果', 'Potion Effects'), hint: l('档位有效期间维持效果; 同类型效果选择最高 amplifier; 条件全满足才维持, 档位失效后撤销自身施加的效果并尽量保留外部来源效果', 'Maintained while tier is active; highest amplifier of the same type wins; all conditions must pass; removed on deactivation while preserving external effects when possible') }),
+    f('events', '档位事件', 'Events', 'object', { fields: ATTR_SET_EVENTS_FIELDS, label: l('档位事件', 'Events') }),
+  ];
+  SECTIONS.equipmentSet = {
+    fields: [
+      f('pieces', '件数档位', 'Pieces', 'mapOf', {
+        positiveIntegerKeys: true,
+        valueType: { type: 'object', fields: ATTR_SET_TIER_FIELDS, label: l('档位', 'Tier') },
+        label: l('件数档位', 'Pieces'),
+        hint: l('键为正整数件数, 值为完整奖励; 命中「不高于当前件数的最高档位」; 档位不累加, 更高档位需重复配置所有应保留奖励', 'Keys are positive piece counts and values are complete rewards; the highest configured tier ≤ current count wins; tiers do not accumulate, so higher tiers must repeat all retained bonuses'),
+      }),
+    ],
+  };
+
+  // damage_rules: 伤害规则 (每个伤害类型 = 规则列表 → 条目值本身是数组)
+  var ATTR_FORMULA_TYPES = {
+    expression: { label: l('表达式 (expression)', 'Expression'), fields: [
+      f('expression', '表达式', 'Expression', 'textarea', { expressionEditor: 'damage', hint: l('返回新基础伤害; 变量: damage (公式入口伤害), is_critical / is_sweep (1 或 0), attack_strength (通常 0–1), is_attack_ready (attack_strength > 0.9 时为 1), shoot_force (弓/弩发射力度, 无法获取时为 1); 可用 <attacker_attr:ID> / <victim_attr:ID> 读取属性', 'Returns new base damage; variables: damage, is_critical/is_sweep (1 or 0), attack_strength (normally 0–1), is_attack_ready (1 above 0.9), shoot_force (bow/crossbow force, or 1 if unavailable); read attributes with <attacker_attr:ID> / <victim_attr:ID>') }),
+    ] },
+    composition: { label: l('分项叠加 (composition)', 'Composition'), fields: [
+      f('parts', '分项', 'Parts', 'mapOf', {
+        valueType: { type: 'union', implicitType: 'expression', typeNamespace: 'craftengine', scalarMapping: { type: 'expression', field: 'expression' }, allowScalar: { type: 'textarea', expressionEditor: 'damage', hint: l('表达式分项使用与普通公式相同的 damage / 攻击状态变量', 'Expression parts use the same damage and attack-state variables as regular formulas') }, label: l('分项公式', 'Part Formula'), types: ATTR_FORMULA_TYPES_REF },
+        label: l('分项', 'Parts'),
+        hint: l('键为分项 ID, 每项可直接写表达式或嵌套 expression/js/composition; 所有分项结果求和; 各值写入 damage_<分项ID>; 变量 damage 始终是初始伤害, 不会自动包含此前分项', 'Keys are part IDs; each value may be an expression or nested expression/js/composition; results are summed and exposed as damage_<part>; damage always means the initial damage, not the running sum'),
+      }),
+    ] },
+    js: { label: l('JavaScript (js)', 'JavaScript'), fields: [
+      f('script', '脚本', 'Script', 'text', { hint: l('必填, 包内脚本 ID, 可省略末尾 .js; 如 demo:combat/damage', 'Required in-pack script ID; optional .js suffix, e.g. demo:combat/damage') }),
+      f('function', '函数名', 'Function', 'text', { hint: l('脚本导出函数名; 默认 main; 返回值作为新的基础伤害', 'Exported function name; defaults to main; its return value becomes the new base damage') }),
+      f('args', '注入参数', 'Args', 'yamlValue', { hint: l('可选; 填写 YAML 映射或列表。映射键按同名参数注入, 列表将作为 args 整体注入', 'Optional YAML mapping or list. Mapping entries are injected as named variables, and lists are injected as args') }),
+    ] },
+  };
+  function ATTR_FORMULA_TYPES_REF() { return ATTR_FORMULA_TYPES; }
+  var ATTR_EFFECT_COMMON_FIELDS = [
+    attrConditions(l('可选; 全部满足才执行效果, 可读取同一伤害上下文、实体、位置、伤害值与属性', 'Optional; all must pass before the effect; can read the shared damage context, entities, positions, damage values, and attributes')),
+    f('functions', '函数', 'Functions', 'listOf', { aliases: ['function', 'functions'], allowSingle: true, itemType: { type: 'union', typeNamespace: 'craftengine', types: FN_TYPES }, label: l('函数', 'Functions'), hint: l('可选; 效果本身执行后按配置顺序运行', 'Optional; runs in configuration order after the effect itself') }),
+  ];
+  var ATTR_EFFECT_TYPES = {
+    life_steal: { label: l('吸血 (life_steal)', 'Life Steal'), fields: [
+      f('ratio', '比例吸血', 'Ratio', 'yamlValue', { hint: l('结算伤害乘以该比例作为治疗; 0.1 = 10%; 默认 0', 'Resolved damage multiplied by this ratio; 0.1 = 10%; default 0') }),
+      f('amount', '固定治疗量', 'Amount', 'yamlValue', { hint: l('仅来源实体为生物时治疗; 与比例治疗相加; 默认 0; 最终治疗 = 结算伤害 × ratio + amount', 'Heals only when the source is living; added to ratio healing; default 0; total = resolved damage × ratio + amount') }),
+    ].concat(ATTR_EFFECT_COMMON_FIELDS) },
+    potion_effect: { label: l('药水效果 (potion_effect)', 'Potion Effect'), fields: [
+      f('target', '作用目标', 'Target', 'select', { options: ['victim', 'attacker', 'direct_entity'], optionAliases: { target: 'victim', causing_entity: 'attacker', 'causing-entity': 'attacker', source: 'attacker', direct: 'direct_entity', 'direct-entity': 'direct_entity' }, hint: l('默认 victim (受击方); attacker = 造成伤害的实体/投射物持有者; direct_entity = 直接命中实体 (如箭矢); 目标需为生物', 'Defaults to victim; attacker is the causing entity/projectile owner; direct_entity is the direct hit entity (e.g. arrow); target must be living') }),
+      f('potion_effect', '药水效果', 'Potion Effect', 'text', { aliases: ['potion_effect', 'potion-effect'], datalist: 'potionEffects', hint: l('必填, 药水效果 ID, 如 minecraft:poison', 'Required potion effect ID, e.g. minecraft:poison') }),
+      f('duration', '时长 (tick)', 'Duration', 'yamlValue', { hint: l('效果时长, 单位 tick; 支持 Number Format; 默认 20', 'Duration in ticks; accepts Number Format; default 20') }),
+      f('amplifier', '倍率', 'Amplifier', 'yamlValue', { hint: l('从 0 开始的效果等级; 支持 Number Format; 默认 0 (I 级)', 'Zero-based effect amplifier; accepts Number Format; default 0 (level I)') }),
+      f('ambient', '环境样式', 'Ambient', 'bool'),
+      f('particles', '显示粒子', 'Particles', 'bool', { hint: l('默认 true', 'Default true') }),
+      f('show_icon', '显示图标', 'Show Icon', 'bool', { hint: l('默认 true', 'Default true') }),
+    ].concat(ATTR_EFFECT_COMMON_FIELDS) },
+    function: { label: l('仅函数 (function)', 'Function Only'), fields: [].concat(ATTR_EFFECT_COMMON_FIELDS) },
+  };
+  var ATTR_RULE_FIELDS = [
+    f('target', '受击实体', 'Target', 'lines', { picker: 'entityTargets', hint: l('可选; 每行一个受击实体 ID 或 #实体类型标签; 省略/空 = 匹配所有受击者, 可作该伤害类型默认规则; 同一伤害类型不要重复配置相同 target', 'Optional; one victim entity ID or # entity-type tag per line; omitted/empty matches all victims and can be the damage type default; avoid duplicate targets for one damage type') }),
+    f('formula', '伤害公式', 'Formula', 'union', {
+      implicitType: 'expression', typeNamespace: 'craftengine', scalarMapping: { type: 'expression', field: 'expression' },
+      allowScalar: { type: 'textarea', expressionEditor: 'damage', hint: l('直接写表达式, 如 damage * 1.25; 支持攻击状态变量与攻击者/受击者属性占位符', 'Write an expression directly, e.g. damage * 1.25; supports attack-state variables and attacker/victim attribute placeholders') },
+      label: l('伤害公式', 'Formula'),
+      types: ATTR_FORMULA_TYPES,
+      hint: l('公式返回新的基础伤害; 每条规则至少配置 formula 或 effects; 伤害类型键用 Minecraft damage type ID, 所有规则应集中在单个 damage_rules 段', 'Formula returns new base damage; each rule needs formula and/or effects; map damage type IDs here and keep all rules in one damage_rules section'),
+    }),
+    f('effects', '伤害后置效果', 'Effects', 'listOf', {
+      aliases: ['effect', 'effects', 'post_effect', 'post-effect', 'post_effects', 'post-effects'], allowSingle: true,
+      itemType: { type: 'union', typeNamespace: 'craftengine', types: ATTR_EFFECT_TYPES, label: l('效果', 'Effect') },
+      label: l('伤害后置效果', 'Effects'),
+      hint: l('公式评估并应用伤害后, 在同一处理流程立即执行; effects 可与 formula 同时存在; 每个效果先检查 conditions, 再执行效果本身, 最后按序执行 functions', 'Runs immediately after the formula is evaluated/applied; may coexist with formula; each effect checks conditions first, then performs its action, then runs functions in order'),
+    }),
+  ];
+  SECTIONS.damageRule = {
+    allowSingle: true,
+    // 条目值本身是规则数组: 由 interpreter 的 wholeList 分支渲染
+    wholeList: { type: 'object', fields: ATTR_RULE_FIELDS, label: l('伤害规则', 'Damage Rule') },
+  };
+
+  // 物品 settings.attribute_modifiers / settings.equipment_set_part (属性系统的物品侧)
+  var CE_ITEM_ATTR_MODIFIERS = f('attribute_modifiers', '属性修饰符', 'Attribute Modifiers', 'listOf', {
+    aliases: ['attribute_modifiers', 'attribute-modifiers'], allowSingle: true,
+    itemType: { type: 'object', fields: ceAttrModifierFields(true, '唯一且稳定的修饰符 ID, 如 demo:item/war_blade/might', 'Unique & stable modifier id'), label: l('修饰符', 'Modifier') },
+    label: l('属性修饰符', 'Attribute Modifiers'),
+    hint: l('自定义属性 (settings.attribute_modifiers), 与 data.attribute_modifiers 的原版属性组件不是同一套', 'Custom attributes; separate from the vanilla component in data.attribute_modifiers'),
+  });
+  var CE_ITEM_EQUIPMENT_SET_PART = f('equipment_set_part', '套装部件', 'Equipment Set Part', 'listOf', {
+    aliases: ['equipment_set_part', 'equipment-set-part'], allowSingle: true,
+    itemType: { type: 'object', label: l('套装部件', 'Set Part'), fields: [
+      f('slots', '计数槽位', 'Slots', 'lines', { picker: 'attributeSetSlots', hint: l('每行一个实际槽位: mainhand / offhand / head / chest / legs / feet / body / saddle', 'One real slot per line (no slot groups)') }),
+      f('sets', '套装', 'Sets', 'lines', { picker: 'equipment_sets', hint: l('每行一个套装 ID (equipment_sets 中定义的)', 'One set id per line, defined under equipment_sets') }),
+    ] },
+    label: l('套装部件', 'Equipment Set Part'),
+    hint: l('声明该物品属于哪些套装、能为套装计数哪些槽位; 套装奖励在 equipment_sets 中定义', 'Declares which sets this item joins and which slots count; bonuses live in equipment_sets'),
+  });
+  // 挂进物品 settings 选项卡 (ITEM_SETTINGS_FIELDS 与 SECTIONS.item 共用同一数组引用)
+  ITEM_SETTINGS_FIELDS.push(CE_ITEM_ATTR_MODIFIERS, CE_ITEM_EQUIPMENT_SET_PART);
+
   // ============ Block 编辑器 ============
   // 数据源: wiki block/states.mdx + settings.mdx + states/properties.mdx + states/entity_renderer.mdx + reference/loot_table.mdx
 
@@ -1589,7 +1925,7 @@
       tintSourceField(),
     ].concat(DISPLAY_PARAMS_FIELDS, [f('conditions', '条件', 'Conditions', 'listOf', conditionsList())]) },
     text_display: { label: l('文本显示 (text_display)', 'Text Display'), fields: [
-      f('text', '文本', 'Text', 'textarea', { rows: 2, hint: l('支持 MiniMessage 与 PAPI 占位符', 'Supports MiniMessage & PAPI placeholders') }),
+      f('text', '文本', 'Text', 'textarea', { rows: 2, mini: true, hint: l('支持 MiniMessage 与 PAPI 占位符', 'Supports MiniMessage & PAPI placeholders') }),
       f('line_width', '行宽 (像素)', 'Line Width', 'number', { hint: l('默认 200', 'Default 200') }),
       f('background_color', '背景色 (ARGB)', 'Background Color', 'text', { placeholder: l('64,0,0,0', '64,0,0,0') }),
       f('text_opacity', '文本透明度', 'Text Opacity', 'number', { hint: l('0-255, -1 = 默认', '0-255, -1 = default') }),
@@ -1848,7 +2184,7 @@
       tintSourceField(),
     ].concat(DISPLAY_PARAMS_FIELDS) },
     text_display: { label: l('文本显示 (text_display)', 'Text Display'), fields: [
-      f('text', '文本', 'Text', 'textarea', { rows: 2, hint: l('支持 MiniMessage 与 PAPI 占位符', 'Supports MiniMessage & PAPI placeholders') }),
+      f('text', '文本', 'Text', 'textarea', { rows: 2, mini: true, hint: l('支持 MiniMessage 与 PAPI 占位符', 'Supports MiniMessage & PAPI placeholders') }),
       f('line_width', '行宽 (像素)', 'Line Width', 'number', { hint: l('默认 200', 'Default 200') }),
       f('background_color', '背景色 (ARGB)', 'Background Color', 'text', { placeholder: l('64,0,0,0', '64,0,0,0') }),
       f('text_opacity', '文本透明度', 'Text Opacity', 'number', { hint: l('0-255, -1 = 默认', '0-255, -1 = default') }),
@@ -2367,6 +2703,23 @@
       f('light-system', '光照系统', 'Light System', 'object', { hint: l('自定义发光方块 (glowing_furniture) 的必需设置', 'Required for glowing furniture blocks'), fields: [
         f('enable', '启用', 'Enable', 'bool', { hint: l('自定义发光方块的必需设置', 'Required for glowing custom blocks') }),
         f('async-update', '异步更新', 'Async Update', 'bool'),
+      ] }),
+    ] },
+
+    entity: { fields: [
+      f('tracking', '实体追踪', 'Entity Tracking', 'object', { hint: l('追踪实体会带来额外的每 tick 开销, 用于维护药水效果、套装和动态属性', 'Tracking adds per-tick costs to maintain potion effects, equipment sets, and dynamic attributes'), fields: [
+        f('enable', '启用', 'Enable', 'bool'),
+        f('mode', '筛选模式', 'Mode', 'select', { options: ['whitelist', 'blacklist'], hint: l('whitelist 仅追踪列表内实体; blacklist 追踪列表以外的实体', 'whitelist tracks listed entities; blacklist tracks entities outside the list') }),
+        f('list', '实体列表', 'Entity List', 'lines', { picker: 'entities', hint: l('每行一个实体 ID; 文档示例默认仅包含 minecraft:player', 'One entity ID per line; the documented default is minecraft:player') }),
+      ] }),
+    ] },
+
+    attribute: { fields: [
+      f('enable', '启用自定义属性', 'Enable Custom Attributes', 'bool', { hint: l('仅在服务器启动时读取; 修改后必须完整重启服务器, /ce reload 不会启用此功能', 'Read only at server startup; fully restart the server after changing this (a /ce reload is not enough)') }),
+      f('health-scaling', '生命值缩放', 'Health Scaling', 'object', { hint: l('缩放客户端显示的生命条, 不改变服务器的实际生命值', 'Scales the health bar shown to clients without changing real server health'), fields: [
+        f('enable', '启用', 'Enable', 'bool'),
+        f('threshold', '缩放阈值', 'Threshold', 'number', { hint: l('实际最大生命值超过此值时才缩放; 默认 20', 'Scale only when real max health exceeds this; default 20') }),
+        f('visual-max-health', '显示的最大生命值', 'Visual Max Health', 'number', { hint: l('缩放后客户端显示的最大生命值; 默认 20', 'Maximum health shown to the client after scaling; default 20') }),
       ] }),
     ] },
 

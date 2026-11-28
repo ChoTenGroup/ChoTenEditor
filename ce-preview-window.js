@@ -119,7 +119,6 @@
 
     // 主进程推来的内容
     if (root.electronAPI && root.electronAPI.preview) {
-      root.electronAPI.preview.onFromWindow(function () { /* 预留 */ });
       // 页面就绪后主动拉一次 (可能早于主进程的 did-finish-load 推送)
       try {
         var p = await root.electronAPI.preview.getPayload();
@@ -136,7 +135,9 @@
 
     // 场景切换等交互回传主窗口 (可选)
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && root.electronAPI && root.electronAPI.preview) {
+      // 编辑预览草稿时保留承载编辑器的窗口。
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.cw-lore, .cw-mini') &&
+          root.electronAPI && root.electronAPI.preview) {
         root.electronAPI.preview.closeWindow();
       }
     });

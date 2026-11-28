@@ -64,7 +64,7 @@
     { id: 'reset', labelKey: 'minimessage.tag_reset', labelFb: '重置格式', btn: '<b>R</b>', tag: wrap('<reset>', '') },
     { id: 'newline', labelKey: 'minimessage.tag_newline', labelFb: '换行', btn: '⏎', tag: wrap('<newline>', '') },
     { id: 'rainbow', labelKey: 'minimessage.tag_rainbow', labelFb: '彩虹', btn: '🌈', tag: wrap('<rainbow>', '</rainbow>') },
-    { id: 'gradient', labelKey: 'minimessage.tag_gradient', labelFb: '渐变', btn: '🌈2', tag: param('<gradient:#a:#b>', '#a:#b', '', '</gradient>') },
+    { id: 'gradient', labelKey: 'minimessage.tag_gradient', labelFb: '渐变', btn: '🌈2', tag: param('<gradient:', '#ff0000:#ffff00', '>', '</gradient>') },
     { id: 'color', labelKey: 'minimessage.tag_color', labelFb: '颜色', btn: '🎨', colorPicker: true },
     { id: 'font', labelKey: 'minimessage.tag_font', labelFb: '字体', btn: '🅵', tag: param('<font:', 'minecraft:textname', '>', '</font>') },
     { id: 'open_url', labelKey: 'minimessage.tag_open_url', labelFb: '点击打开链接', btn: '🔗', tag: param("<click:open_url:'", 'url', "'>", '</click>'), restricted: true },
@@ -89,7 +89,7 @@
     return html;
   }
 
-  var win = null, inputEl = null, previewEl = null, colorPanel = null, cb = null;
+  var win = null, inputEl = null, previewEl = null, colorPanel = null, cb = null, minecraft = null;
 
   // 预览底色: 黑白切换 (localStorage 记忆)
   var previewBg = 'black';
@@ -109,7 +109,7 @@
     if (!win) return;
     // DOM 移除由 WindowManager.close 负责; 这里只清理内部状态并触发回调
     var closedWin = win;
-    win = null; inputEl = null; previewEl = null; colorPanel = null;
+    win = null; inputEl = null; previewEl = null; colorPanel = null; minecraft = null;
     var fn = cb; cb = null;
     // 如果窗口还存在则关闭它 (openDetail 等场景由调用方自行关闭)
     if (!closedWin._closed) closedWin.close();
@@ -118,6 +118,7 @@
 
   function updatePreview() {
     if (!inputEl || !previewEl) return;
+    if (minecraft && minecraft.render()) return;
     previewEl.innerHTML = '';
     var mm = getMM();
     var val = inputEl.value;
@@ -137,12 +138,18 @@
     }
   }
 
+  function formattingRange(ta) {
+    var tools = root.CETextTools;
+    return tools && root.CELoreModel ? tools.selectionRange(ta) : { start: ta.selectionStart, end: ta.selectionEnd };
+  }
+
   function applyTag(tag) {
     var ta = inputEl;
     if (!ta) return;
     ta.focus();
-    var selStart = ta.selectionStart || 0;
-    var selEnd = ta.selectionEnd || 0;
+    var range = formattingRange(ta);
+    var selStart = range.start, selEnd = range.end;
+    ta.setSelectionRange(selStart, selEnd);
     var before = ta.value.substring(0, selStart);
     var selection = ta.value.substring(selStart, selEnd);
     var after = ta.value.substring(selEnd);
@@ -150,12 +157,18 @@
     var suffix = tag.suffix;
     var newSelStart = selStart, newSelEnd = selEnd;
 
-    if (before.endsWith(prefix) && after.startsWith(suffix)) {
+    if (!suffix) {
+      ta.setSelectionRange(selStart, selStart);
+      insertText(tag.before + tag.placeholder + tag.after);
+      updatePreview();
+      return;
+    }
+    if (!tag.placeholder && before.endsWith(prefix) && after.startsWith(suffix)) {
       // 选区两侧紧邻标签 → 移除标签（保持选区）
       insertText(selection, prefix.length, suffix.length);
       newSelStart -= prefix.length;
       newSelEnd -= prefix.length;
-    } else if (selection.startsWith(prefix) && selection.endsWith(suffix)) {
+    } else if (!tag.placeholder && selection.startsWith(prefix) && selection.endsWith(suffix)) {
       // 选区正好包含完整标签 → 移除标签
       insertText(selection.substring(prefix.length, selection.length - suffix.length));
       newSelEnd -= prefix.length + suffix.length;
@@ -177,22 +190,11 @@
   function insertText(text, widenSelStart, widenSelEnd) {
     var ta = inputEl;
     ta.focus();
-    function fallback() {
-      var s = ta.selectionStart || 0, e = ta.selectionEnd || 0;
-      var val = ta.value;
-      ta.value = val.substring(0, s) + text + val.substring(e);
-      ta.setSelectionRange(s + text.length, s + text.length);
-    }
-    try {
-      if (widenSelStart && widenSelEnd) {
-        ta.setSelectionRange((ta.selectionStart || 0) - widenSelStart, (ta.selectionEnd || 0) + widenSelEnd);
-      }
-      var s = ta.selectionStart || 0, e = ta.selectionEnd || 0;
-      ta.value = ta.value.substring(0, s) + text + ta.value.substring(e);
-      ta.selectionStart = ta.selectionEnd = s + text.length;
-    } catch (err) {
-      fallback();
-    }
+    var start = ta.selectionStart - (widenSelStart || 0);
+    var end = ta.selectionEnd + (widenSelEnd || 0);
+    ta.setSelectionRange(start, end);
+    // Chromium's insertText participates in the textarea's native Undo history.
+    if (!document.execCommand('insertText', false, text)) ta.setRangeText(text, start, end, 'end');
   }
 
   function applyColor(hex) {
@@ -261,23 +263,29 @@
     return panel;
   }
 
-  function openEditor(value, callback) {
-    var oldWin = document.querySelector('.cw-win-mini');
-    if (oldWin) { var w = oldWin.win; if (w) w.close(); }
+  function openEditor(value, callback, options) {
+    if (win) closeOverlay(null);
+    options = options || {};
     cb = callback;
 
     // 构建窗口内容 (不包括外层窗口; 窗口系统提供标题栏/拖动/关闭)
     var content = document.createElement('div');
     content.className = 'mini-content';
     content.innerHTML =
+      '<div class="mini-preview-header">' +
+        '<span class="mini-preview-label">' + esc(t('minimessage.preview', '预览')) + '</span>' +
+        '<div id="mini-preview-controls"></div>' +
+        '<button type="button" class="mini-preview-bg" id="mini-preview-bg" title="' + esc(t('minimessage.previewBg', '切换黑白底色')) + '">◐</button>' +
+      '</div>' +
       '<div class="mini-preview-box">' +
-        '<div class="mini-preview-label">' + esc(t('minimessage.preview', '预览')) + '</div>' +
-        '<button type="button" class="mini-preview-bg" id="mini-preview-bg" data-tip="' + esc(t('minimessage.previewBg', '切换黑白底色')) + '">◐</button>' +
         '<div class="mini-preview" id="mini-preview"></div>' +
       '</div>' +
+      '<div class="ct-issues" id="mini-preview-issues" role="status" hidden></div>' +
       '<div class="mini-toolbar" id="mini-toolbar"></div>' +
+      '<div id="mini-project-tools" hidden></div>' +
       '<textarea class="mini-input" id="mini-input" spellcheck="false"></textarea>' +
       '<div class="mini-footer">' +
+        '<span class="ct-issues mini-save-issue" id="mini-save-issue" role="status" hidden></span>' +
         '<button class="mini-btn" id="mini-cancel">' + esc(t('common.cancel', '取消')) + '</button>' +
         '<button class="mini-btn mini-btn-primary" id="mini-save">' + esc(t('common.save', '保存')) + '</button>' +
       '</div>';
@@ -285,12 +293,10 @@
     win = WindowManager.open({
       title: '✏️ ' + t('minimessage.title', 'MiniMessage 编辑器'),
       content: content,
-      width: 780, height: 580,
+      width: 860, height: 660, minWidth: 520, minHeight: 460,
       className: 'cw-mini',
       onClose: function () { closeOverlay(null); },
     });
-    // 把 win 引用挂到 el 上, 以便 closeOverlay 内部调用 win.close()
-
     inputEl = content.querySelector('#mini-input');
     previewEl = content.querySelector('#mini-preview');
     var toolbar = content.querySelector('#mini-toolbar');
@@ -300,19 +306,32 @@
 
     inputEl.value = (value == null) ? '' : String(value);
     inputEl.addEventListener('input', updatePreview);
+    if (root.CETextTools && root.CEPreview && root.CELoreModel)
+      minecraft = mountMinecraft(content, options);
     inputEl.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') { e.stopPropagation(); closeOverlay(null); }
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); closeOverlay(inputEl.value); }
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); save(); }
     });
 
     content.querySelector('#mini-cancel').addEventListener('click', function () { closeOverlay(null); });
-    content.querySelector('#mini-save').addEventListener('click', function () { closeOverlay(inputEl.value); });
+    content.querySelector('#mini-save').addEventListener('click', save);
+    function save() {
+      if (options.canApply && !options.canApply()) {
+        var issue = content.querySelector('#mini-save-issue');
+        issue.textContent = root.CETextTools ? root.CETextTools.t('staleField', '原字段已改变，请重新打开编辑器。') : '原字段已改变，请重新打开编辑器。';
+        issue.hidden = false;
+        return;
+      }
+      closeOverlay(inputEl.value);
+    }
 
     // 标签按钮: 左键=详细添加弹窗, 右键=快速添加 (和之前一样直接应用标签)
     for (var i = 0; i < TAGS.length; i++) {
       var def = TAGS[i];
       var btn = document.createElement('button');
       btn.className = 'mini-tag-btn' + (def.restricted ? ' is-restricted' : '');
+      btn.type = 'button';
+      btn.setAttribute('aria-label', tagLabel(def));
       btn.innerHTML = def.btn;
       btn.addEventListener('click', function (d) { return function () { openDetail(d); }; }(def));
       btn.addEventListener('contextmenu', function (d) { return function (e) {
@@ -334,6 +353,76 @@
     updatePreview();
     inputEl.focus();
     inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
+    return win;
+  }
+
+  function mountMinecraft(content, options) {
+    var tools = root.CETextTools, project = tools.emptyProject(), loading = false, resourceError = '';
+    var controls = content.querySelector('#mini-preview-controls');
+    controls.innerHTML =
+      '<select id="mini-mode" aria-label="' + esc(tools.t('previewMode', '预览模式')) + '">' +
+        '<option value="minecraft">Minecraft</option><option value="html">MiniMessage (HTML)</option>' +
+      '</select>' +
+      '<select id="mini-zoom" aria-label="' + esc(tools.t('zoom', '缩放')) + '">' +
+        '<option value="1">1×</option><option value="2">2×</option><option value="3" selected>3×</option><option value="4">4×</option>' +
+      '</select>' +
+      '<label><input id="mini-globals" type="checkbox" checked> ' + esc(tools.t('resolveGlobals', '展开全局变量')) + '</label>' +
+      '<button type="button" class="mini-btn mini-btn-sm" id="mini-refresh">' + esc(tools.t('reload', '刷新资源')) + '</button>';
+    var mode = controls.querySelector('#mini-mode'), zoom = controls.querySelector('#mini-zoom');
+    var globals = controls.querySelector('#mini-globals'), refresh = controls.querySelector('#mini-refresh');
+    var issues = content.querySelector('#mini-preview-issues');
+    var canvas = document.createElement('canvas');
+    canvas.id = 'mini-mc-canvas';
+    canvas.setAttribute('aria-label', tools.t('pixelPreview', 'Minecraft 文本预览'));
+    var editorTools = content.querySelector('#mini-project-tools');
+    editorTools.hidden = false;
+    var picker = tools.mount(editorTools, inputEl, {
+      project: function () {
+        return Object.assign({}, project, { globals: tools.globalsFor(project, options, inputEl.value) });
+      },
+      replace: function (start, end, value) {
+        inputEl.setSelectionRange(start, end);
+        insertText(value);
+        updatePreview();
+      }
+    });
+    function render() {
+      if (mode.value === 'html') { issues.hidden = true; return false; }
+      var text = inputEl.value;
+      var opts = tools.previewOptions(project, options, text, globals.checked);
+      if (text) {
+        if (canvas.parentNode !== previewEl) previewEl.replaceChildren(canvas);
+        tools.drawPreview(canvas, text, Number(zoom.value), opts);
+      } else {
+        var empty = document.createElement('span');
+        empty.className = 'mini-preview-empty';
+        empty.textContent = t('minimessage.previewEmpty', '（空预览）');
+        previewEl.replaceChildren(empty);
+      }
+      tools.showIssues(issues, opts.textIssues, resourceError);
+      return true;
+    }
+    async function reload(reloadTextures) {
+      if (loading) return;
+      loading = refresh.disabled = true;
+      try {
+        project = await tools.loadProject(options, reloadTextures === true);
+        resourceError = project.error || '';
+      } catch (error) {
+        resourceError = error.message;
+      } finally {
+        loading = refresh.disabled = false;
+      }
+      if (!content.isConnected || !win || !win.body.contains(content)) return;
+      picker.refresh();
+      updatePreview();
+    }
+    mode.addEventListener('change', updatePreview);
+    zoom.addEventListener('change', updatePreview);
+    globals.addEventListener('change', updatePreview);
+    refresh.addEventListener('click', function () { void reload(true); });
+    void reload();
+    return { render: render };
   }
 
   // ---- 详细添加弹窗: 左键点击格式按钮打开; 选择文字内容 + 类型 + 额外输入(如字体) ----
@@ -408,9 +497,9 @@
     if (!win || !inputEl) return;
     var old = document.getElementById('mini-detail-layer');
     if (old) old.remove();
-    var selStart = inputEl.selectionStart || 0;
-    var selEnd = inputEl.selectionEnd || 0;
-    var curSel = inputEl.value.substring(selStart, selEnd);
+    var range = formattingRange(inputEl);
+    var selStart = inputEl.selectionStart, selEnd = inputEl.selectionEnd;
+    var curSel = inputEl.value.substring(range.start, range.end);
 
     var layer = document.createElement('div');
     layer.id = 'mini-detail-layer';
@@ -455,18 +544,23 @@
     }
     typeSel.value = def.id;
 
+    function refreshHint() {
+      var d = detailTypeById(typeSel.value);
+      var tag = buildDetailTag(d.id, detailFields(d.id));
+      tagHint.textContent = tag.before + contentTa.value + tag.suffix;
+    }
     function refresh() {
       var d = detailTypeById(typeSel.value);
       if (!d) return;
       titleEl.textContent = '✏️ ' + t('minimessage.detailTitle', '详细添加') + ' — ' + tagLabel(d);
       extraBox.innerHTML = detailExtraHtml(d.id);
-      var tag = buildDetailTag(d.id, detailFields(d.id));
-      tagHint.textContent = tag.before + contentTa.value + tag.suffix;
+      refreshHint();
     }
     function closeDetail() { layer.remove(); if (inputEl && selStart != null) { inputEl.setSelectionRange(selStart, selEnd); } }
 
     typeSel.addEventListener('change', refresh);
-    contentTa.addEventListener('input', refresh);
+    contentTa.addEventListener('input', refreshHint);
+    extraBox.addEventListener('input', refreshHint);
     layer.querySelector('#mini-detail-close').addEventListener('click', closeDetail);
     layer.querySelector('#mini-detail-cancel').addEventListener('click', closeDetail);
     layer.querySelector('#mini-detail-ok').addEventListener('click', function () {
@@ -475,6 +569,7 @@
       var content = contentTa.value;
       var tag = buildDetailTag(d.id, detailFields(d.id));
       closeDetail();
+      inputEl.setSelectionRange(range.start, range.end);
       insertDetail(content, tag);
     });
     layer.addEventListener('keydown', function (e) {
@@ -491,8 +586,8 @@
     var ta = inputEl;
     if (!ta) return;
     ta.focus();
-    var s = ta.selectionStart || 0, e = ta.selectionEnd || 0;
-    ta.value = ta.value.substring(0, s) + tag.before + content + tag.suffix + ta.value.substring(e);
+    var s = ta.selectionStart || 0;
+    insertText(tag.before + content + tag.suffix);
     ta.setSelectionRange(s + tag.before.length, s + tag.before.length + content.length);
     updatePreview();
   }

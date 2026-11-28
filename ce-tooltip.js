@@ -162,6 +162,17 @@
     return !!(hid[id] || hid[resloc(id, 'minecraft').path]);
   }
 
+  function nameLine(ctx) {
+    var data = ctx.data || {};
+    var rarity = normRarity(ctx.rarity || getComp(data, 'rarity'));
+    var customName = getComp(data, 'custom_name');
+    var hasCustomName = customName != null;
+    var itemName = getComp(data, 'item_name');
+    var text = hasCustomName ? componentToMini(customName) : itemName != null ? componentToMini(itemName) :
+      ctx.name != null ? String(ctx.name) : itemDisplayName(ctx.itemId || data.id, data);
+    return line(text, RARITY_COLOR[rarity], { italic: hasCustomName, raw: /[<§&]/.test(text) });
+  }
+
   /**
    * 构建原版顺序的提示框行。
    * @param {object} ctx {name, lore, data, itemId, count, advanced, rarity}
@@ -182,23 +193,7 @@
     // withStyle 作用在 empty 父组件上会向下合并, 因此:
     //   - 自定义名/物品名自带的颜色优先, 无颜色时才落到稀有度色;
     //   - custom_name 时整行斜体。
-    var customName = getComp(data, 'custom_name');
-    var hasCustomName = customName != null;
-    var nameColor = RARITY_COLOR[rarity] || RARITY_COLOR.common;
-    var nameText;
-    if (hasCustomName) {
-      nameText = componentToMini(customName);
-    } else if (c.name != null && String(c.name) !== '') {
-      // 调用方已经解析好的名字（可能是 MiniMessage 原文），原样保留
-      nameText = String(c.name);
-    } else {
-      nameText = itemDisplayName(itemId, data);
-    }
-    var nameRaw = /[<§&]/.test(String(nameText));
-    lines.push(line(nameText, nameRaw ? null : nameColor, {
-      italic: hasCustomName,
-      raw: nameRaw
-    }));
+    lines.push(nameLine(c));
 
     // ---- 2. HIDE_ADDITIONAL_TOOLTIP 之后的所有内容都跳过 ----
     if (hid.__all) return { lines: lines, rarity: rarity, hasContent: false };
@@ -723,6 +718,7 @@
 
   root.CETooltip = {
     buildLines: buildLines,
+    nameLine: nameLine,
     setLang: setLang,
     COLORS: C,
     RARITY_COLOR: RARITY_COLOR,

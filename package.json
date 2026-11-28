@@ -1,6 +1,6 @@
 {
   "name": "choteneditor",
-  "version": "1.2.11",
+  "version": "1.3.0",
   "description": "ChoTenChan's plugin editor",
   "license": "MIT",
   "author": "AkaCandyKAngel",
@@ -8,8 +8,10 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "test:lore": "node scripts/test-ce-lore.js && electron scripts/test-ce-lore-ui.js",
     "pack": "electron-builder --dir",
-    "dist": "electron-builder && node -e \"const fs=require('fs');try{fs.rmSync('release/win-unpacked',{recursive:true,force:true});fs.unlinkSync('release/builder-debug.yml');}catch(e){}console.log('Done')\""
+    "dist": "electron-builder && node -e \"const fs=require('fs');try{fs.rmSync('release/win-unpacked',{recursive:true,force:true});fs.unlinkSync('release/builder-debug.yml');}catch(e){}console.log('Done')\"",
+    "test:attribute": "electron scripts/test-ce-attribute-editor.js"
   },
   "build": {
     "appId": "com.choten.editor",

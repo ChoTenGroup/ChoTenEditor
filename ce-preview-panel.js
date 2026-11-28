@@ -23,6 +23,8 @@
     dark: true,
     useCustomText: false,
     customText: '',
+    useCustomLore: false,
+    customLore: null,
     // 两个标签命名空间分开开关
     resolveMiniMessage: true,
     resolveCeTags: true,
@@ -494,12 +496,19 @@
       '      <label class="pv-check"><input type="checkbox" id="pv-furn-seats" checked> ' + esc(t('preview.furnitureSeats', '座位')) + '</label>' +
       '      <label class="pv-check"><input type="checkbox" id="pv-furn-grid" checked> ' + esc(t('preview.furnGrid', '网格')) + '</label>' +
       '    </div>' +
-      '    <div class="pv-group pv-text">' +
+      '    <div class="pv-group" id="pv-lore-actions">' +
+      '      <select class="pv-select" id="pv-lore-line" aria-label="' + esc(t('preview.selectLoreLine', '选择 Lore 行')) + '"></select>' +
+      '      <button type="button" class="pv-btn" id="pv-edit-lore">' + esc(t('preview.editLore', '编辑 Lore')) + '</button>' +
+      '      <button type="button" class="pv-btn" id="pv-edit-lore-draft">' + esc(t('preview.editLoreDraft', '编辑预览 Lore')) + '</button>' +
+      '      <label class="pv-check" id="pv-lore-draft-toggle"><input type="checkbox" id="pv-use-lore-draft"> ' +
+        esc(t('preview.useLoreDraft', '显示预览草稿')) + '</label>' +
+      '    </div>' +
+      '    <div class="pv-group pv-text" id="pv-text-group">' +
       '      <label class="pv-check"><input type="checkbox" id="pv-usetext"' + (state.useCustomText ? ' checked' : '') + '> ' + esc(t('preview.customText', '自定义文字')) + '</label>' +
       '      <input type="text" class="pv-input" id="pv-text" spellcheck="false" value="' + esc(state.customText) + '" ' +
       '        placeholder="' + esc(t('preview.customTextHint', '支持 MiniMessage 与 <image:ns:id>, 如 <image:internal:item_browser>')) + '">' +
       '    </div>' +
-      '    <div class="pv-group pv-shift">' +
+      '    <div class="pv-group pv-shift" id="pv-shift-group">' +
       '      <span class="pv-field"><span>' + esc(t('preview.shift', '偏移')) + '</span></span>' +
       '      <button type="button" class="pv-btn pv-nudge" data-shift="-10" title="-10">−10</button>' +
       '      <button type="button" class="pv-btn pv-nudge" data-shift="-1" title="-1">−1</button>' +
@@ -618,6 +627,16 @@
     els.useText = body.querySelector('#pv-usetext');
     els.text = body.querySelector('#pv-text');
     els.shift = body.querySelector('#pv-shift');
+    els.loreLine = body.querySelector('#pv-lore-line');
+    els.editLore = body.querySelector('#pv-edit-lore');
+    els.editLoreDraft = body.querySelector('#pv-edit-lore-draft');
+    els.useLoreDraft = body.querySelector('#pv-use-lore-draft');
+    els.editLore.addEventListener('click', editEntryLore);
+    els.editLoreDraft.addEventListener('click', editLoreDraft);
+    els.useLoreDraft.addEventListener('change', function () {
+      state.useCustomLore = this.checked;
+      render();
+    });
 
     // 偏移: -10 / -1 / +1 / +10
     var nudges = body.querySelectorAll('.pv-nudge');
@@ -870,6 +889,23 @@
     var rowsEl = win.body.querySelector('#pv-rows');
     var rowsField = win.body.querySelector('#pv-rows-field');
     var guiLike = (state.scene === 'gui');
+    var loreScene = state.scene === 'lore';
+    win.body.querySelector('#pv-text-group').style.display = loreScene ? 'none' : '';
+    win.body.querySelector('#pv-shift-group').style.display = loreScene ? 'none' : '';
+    win.body.querySelector('#pv-lore-draft-toggle').style.display = loreScene && state.customLore !== null ? '' : 'none';
+    els.useLoreDraft.checked = state.useCustomLore;
+    els.editLoreDraft.style.display = loreScene ? '' : 'none';
+    var canEditLore = ctx.lore && ctx.loreEntryId != null;
+    els.editLore.style.display = canEditLore ? '' : 'none';
+    var rowCount = canEditLore && ctx.lore.complex ? ctx.lore.lines.length : 0;
+    els.loreLine.style.display = rowCount ? '' : 'none';
+    if (els.loreLine.options.length !== rowCount) {
+      els.loreLine.replaceChildren();
+      for (var line = 0; line < rowCount; line++) {
+        els.loreLine.add(new Option(t('preview.loreLine', 'Lore 第 {n} 行', { n: line + 1 }), line));
+      }
+    }
+    win.body.querySelector('#pv-lore-actions').style.display = loreScene || canEditLore ? '' : 'none';
     if (rowsEl) rowsEl.disabled = !guiLike;
     if (rowsField) rowsField.style.opacity = guiLike ? '' : '0.45';
     // 家具/模型/方块场景: 显示视图控制组; 家具场景再加显示开关, 模型场景加 display 上下文
@@ -973,6 +1009,48 @@
         ctxField.style.display = 'none';
       }
     }
+  }
+
+  function editEntryLore() {
+    if (!ctx || !ctx.lore || ctx.loreEntryId == null) return;
+    var line = ctx.lore.complex ? Number(els.loreLine.value) : null;
+    var request = {
+      file: ctx.file, section: ctx.section, entryKey: ctx.entryKey, loreEntryId: ctx.loreEntryId,
+      line: line, lineText: line == null ? null : ctx.lore.lines[line]
+    };
+    var api = root.electronAPI && root.electronAPI.preview;
+    if (root.__cePreviewStandalone && api && api.editLore) {
+      api.editLore(request).then(function (result) {
+        if (!result || !result.ok) loreUnavailable();
+      }).catch(loreUnavailable);
+    } else if (!root.CraftEngineInterpreter || !root.CraftEngineInterpreter.openPreviewLore(request)) {
+      loreUnavailable();
+    }
+  }
+
+  function loreUnavailable() {
+    setStatus(t('preview.loreUnavailable', '条目或 Lore 已改变，请从当前条目重新打开预览。'), 'warn');
+  }
+
+  function editLoreDraft() {
+    if (!ctx || !root.CELoreEditor) return;
+    var original = ctx;
+    var payload = buildPayload(original);
+    var tooltip = original.lore ? original.lore.tooltip : {
+      name: payload.name, data: payload.data, itemId: payload.icon, style: tooltipStyleOf(original),
+      before: [], after: []
+    };
+    var source = state.customLore !== null ? state.customLore : (original.lore ? original.lore.lines : payload.lore).join('\n');
+    root.CELoreEditor.open(source, {
+      file: original.file, entryKey: original.entryKey, previewOnly: true,
+      tooltip: function () { return tooltip; },
+      canApply: function () { return isOpen() && sameEntry(ctx, original); }
+    }, function (out) {
+      state.customLore = out;
+      state.useCustomLore = true;
+      syncSceneButtons();
+      render();
+    });
   }
 
   // 家具视图缩放步进: 50% → 75% → 100% → 150% → 200% → 300%
@@ -1271,19 +1349,23 @@
     if (_busy) { _pending = true; return; }
     _busy = true;
     var scene = resolvedScene();
-    var p = buildPayload(ctx);
+    var renderedCtx = ctx;
+    var p = buildPayload(renderedCtx);
     var warnings = [];
     try {
       root.CEPreview.setOptions(makeOpts());
       if (ctx.file) { try { await root.CEPreview.setActiveFile(ctx.file); } catch (e) {} }
       try { _projectData = (await root.CEPreview.collectProjectData()) || _projectData; } catch (e) {}
       await root.CEPreview.fontReady();
+      if (!isOpen() || ctx !== renderedCtx || scene !== resolvedScene()) return;
 
       var payload;
       var kind = contentKind(ctx);
       // 自定义文字: 勾选且非空时, 用它替换各场景的主文本 (chat=多行, gui=标题, lore/item=名称+描述)
       var useCustom = state.useCustomText && String(state.customText || '').trim().length > 0;
       var cLines = useCustom ? String(state.customText).split(/\r?\n/) : null;
+      var tooltip = ctx.lore && ctx.lore.tooltip;
+      var savedLore = ctx.lore ? ctx.lore.lines : p.lore;
       if (scene === 'chat') {
         payload = { type: 'chat', lines: useCustom ? cLines : chatLines(p, kind), scale: state.scale, options: makeOpts(), chatWidth: 320 };
       } else if (scene === 'gui') {
@@ -1332,13 +1414,13 @@
       } else if (scene === 'item') {
         payload = {
           type: 'item', scale: state.scale, options: makeOpts(),
-          name: useCustom ? cLines[0] : (p.name || ('<white>' + esc(ctx.entryKey || ''))),
-          lore: useCustom ? cLines.slice(1) : p.lore, item: sceneItemRef(p),
-          count: countOf(p), rarity: rarityOf(ctx),
+          name: useCustom ? cLines[0] : (tooltip ? tooltip.name : p.name),
+          lore: useCustom ? cLines.slice(1) : savedLore, item: sceneItemRef(p),
+          count: countOf(p), rarity: tooltip && tooltip.data.rarity || rarityOf(ctx),
           // 原版提示行由 CE 组件/设置推导 (ce-tooltip.js); useCustom 时用户文本优先
-          data: useCustom ? null : p.data,
-          itemId: p.icon || null,
-          tooltipStyle: useCustom ? null : tooltipStyleOf(ctx),
+          data: useCustom ? null : (tooltip ? tooltip.data : p.data),
+          itemId: tooltip ? tooltip.itemId : p.icon || null,
+          tooltipStyle: useCustom ? null : (tooltip ? tooltip.style : tooltipStyleOf(ctx)),
           advanced: false,
         };
       } else if (scene === 'inventory') {
@@ -1351,17 +1433,19 @@
       } else {
         payload = {
           type: 'lore', scale: state.scale, options: makeOpts(),
-          name: useCustom ? cLines[0] : (p.name || ('<white>' + esc(ctx.entryKey || ''))),
-          lore: useCustom ? cLines.slice(1) : p.lore, showItem: true, item: sceneItemRef(p),
-          rarity: rarityOf(ctx),
-          data: useCustom ? null : p.data,
-          itemId: p.icon || null,
-          tooltipStyle: useCustom ? null : tooltipStyleOf(ctx),
+          name: tooltip ? tooltip.name : p.name,
+          lore: state.useCustomLore && state.customLore !== null ? (state.customLore ? state.customLore.split('\n') : []) : savedLore,
+          showItem: true, item: sceneItemRef(p),
+          rarity: tooltip && tooltip.data.rarity || rarityOf(ctx),
+          data: tooltip ? tooltip.data : p.data,
+          itemId: tooltip ? tooltip.itemId : p.icon || null,
+          tooltipStyle: tooltip ? tooltip.style : tooltipStyleOf(ctx),
           advanced: false,
         };
       }
       try { root.CEPreview.setStageWidth(els.stage ? els.stage.clientWidth : 0); } catch (e) {}
       var res = await root.CEPreview.renderScene(els.canvas, payload);
+      if (!isOpen() || ctx !== renderedCtx || scene !== resolvedScene()) return;
       warnings = (res && res.warnings) || [];
       var w = root.CEMCAssets ? root.CEMCAssets.status() : null;
       var parts = [];
@@ -1459,8 +1543,7 @@
       var pv2 = win.body.querySelector('#pv-furn-pitchval');
       if (pv2) pv2.textContent = Math.round(state.furnPitch != null ? state.furnPitch : 30) + '°';
       if (warnings.length) console.warn('[CEPreviewPanel] warnings:', warnings);
-      // 独立窗口开着的话, 把最新内容同步过去 (场景/状态/勾选项变化都跟上)
-      pushToDetached();
+      updateMatchingDetached(renderedCtx);
     } catch (e) {
       console.error('[CEPreviewPanel] render failed:', e);
       setStatus(t('preview.renderFailed', '渲染失败: {msg}', { msg: e && e.message || e }), 'error');
@@ -1512,7 +1595,10 @@
     var lines = [];
     lines.push('# ' + t('preview.sourceHint', '以下为预览使用的原始文本（未经解析）'));
     lines.push('name: ' + (p.name || ''));
-    (p.lore || []).forEach(function (l, i) { lines.push('lore[' + i + ']: ' + l); });
+    var lore = ctx.lore ? ctx.lore.lines : p.lore;
+    if (resolvedScene() === 'lore' && state.useCustomLore && state.customLore !== null)
+      lore = state.customLore ? state.customLore.split('\n') : [];
+    lore.forEach(function (l, i) { lines.push('lore[' + i + ']: ' + l); });
     if (state.resolveGlobals) {
       var g = _projectData.globals || {};
       var keys = Object.keys(g);
@@ -1570,7 +1656,16 @@
   }
 
   // ---------------- 对外 ----------------
+  function sameEntry(a, b) {
+    return a && b && a.file === b.file && a.section === b.section && a.entryKey === b.entryKey &&
+      a.loreEntryId === b.loreEntryId;
+  }
+  function resetLoreDraft() {
+    state.useCustomLore = false;
+    state.customLore = null;
+  }
   function open(c) {
+    if (!sameEntry(ctx, c)) resetLoreDraft();
     ctx = c || {};
     var kind = contentKind(ctx);
     // 换条目时刷新自定义文字初值 (同一条目重开则保留用户输入)
@@ -1642,6 +1737,7 @@
   function follow(c) {
     if (!win || win._closed || !c) return null;
     var prevKey = _lastKey;
+    if (!sameEntry(ctx, c)) resetLoreDraft();
     ctx = c;
     var kind = contentKind(ctx);
     if (prevKey !== (ctx.entryKey || '')) {
@@ -1689,6 +1785,7 @@
   // 这样独立窗口里没有嵌套的 WindowManager 窗口, 面板直接铺满整个 OS 窗口。
   function mount(hostEl, c) {
     if (!hostEl) return null;
+    resetLoreDraft();
     ctx = c || {};
     var kind = contentKind(ctx);
     _lastKey = ctx.entryKey || '';
@@ -1732,8 +1829,8 @@
   // ---------------- 独立窗口 ----------------
   // 把「当前正在看的东西」交给独立的 OS 窗口渲染。ctx 直接可结构化克隆 (纯数据),
   // 所以能原样丢给主进程再转给那个窗口。
-  function payloadFor() {
-    if (!ctx) return null;
+  function payloadFor(c, scene) {
+    if (!c) return null;
     // mcRoot 让独立窗口自己也能加载贴图 (它是独立渲染上下文, 不共享主窗口的缓存)
     var mcRoot = null;
     try {
@@ -1743,19 +1840,21 @@
       }
     } catch (e) { mcRoot = null; }
     return {
-      file: ctx.file || null,
-      section: ctx.section || null,
-      sectionBase: ctx.sectionBase || null,
-      entryKey: ctx.entryKey || null,
-      data: ctx.data || null,
-      scene: state.scene || null,
+      file: c.file || null,
+      section: c.section || null,
+      sectionBase: c.sectionBase || null,
+      entryKey: c.entryKey || null,
+      data: c.data || null,
+      loreEntryId: c.loreEntryId,
+      lore: c.lore || null,
+      scene: scene || null,
       mcRoot: mcRoot,
     };
   }
   function detach() {
     var api = root.electronAPI && root.electronAPI.preview;
     if (!api) return false;
-    var p = payloadFor();
+    var p = payloadFor(ctx, state.scene);
     // 已经有独立窗口就先关掉再开, 保证内容和当前面板一致
     Promise.resolve(api.isWindowOpen()).then(function (o) {
       var open = !!(o && (o.open !== undefined ? o.open : o));
@@ -1778,13 +1877,22 @@
     if (root.__cePreviewStandalone) return;
     var api = root.electronAPI && root.electronAPI.preview;
     if (!api) return;
-    var c = forceCtx || ctx;
+    var p = payloadFor(forceCtx || ctx, forceCtx ? forceCtx.scene : state.scene);
+    if (p) api.updateWindow(p).catch(function () {});
+  }
+  function updateMatchingDetached(c) {
+    var api = root.electronAPI && root.electronAPI.preview;
+    if (!root.__cePreviewStandalone && c && c.loreEntryId != null && api) {
+      api.updateWindow(payloadFor(c), true).catch(function () {});
+    }
+  }
+  function refreshEntry(c) {
     if (!c) return;
-    var keep = ctx;
-    if (forceCtx) ctx = forceCtx;   // payloadFor() 读 ctx, 临时换上去
-    var p = payloadFor();
-    if (forceCtx) ctx = keep;
-    if (p) { try { api.updateWindow(p); } catch (e) { /* ignore */ } }
+    if (sameEntry(ctx, c)) {
+      ctx = c;
+      if (isOpen()) { syncSceneButtons(); render(); }
+    }
+    updateMatchingDetached(c);
   }
   function refresh() { if (win && !win._closed) render(); }
   function isOpen() { return !!(win && !win._closed); }
@@ -1837,7 +1945,7 @@
     var sec = null;
     for (var i = 0; i < parsed.sections.length; i++) {
       var s = parsed.sections[i];
-      if (ctx.sectionBase ? s.base === ctx.sectionBase : s.key === ctx.section) { sec = s; break; }
+      if (ctx.section ? s.key === ctx.section : s.base === ctx.sectionBase) { sec = s; break; }
     }
     if (!sec) return;
     var ent = null;
@@ -1845,13 +1953,14 @@
       if (sec.entries[j].key === ctx.entryKey) { ent = sec.entries[j]; break; }
     }
     if (!ent) return;   // 条目被外部删掉了, 保留旧画面
-    ctx.data = ent.data;
+    ctx = Object.assign({}, ctx, { data: ent.data, lore: CI.previewLore(parsed, sec, ent), loreEntryId: null });
+    syncSceneButtons();
     setStatus(t('preview.diskReloaded', '已从磁盘重新读取'), '');
     render();
   }
 
   root.CEPreviewPanel = {
-    open: open, close: close, refresh: refresh, follow: follow,
+    open: open, close: close, refresh: refresh, refreshEntry: refreshEntry, follow: follow,
     isOpen: isOpen, setRefreshMode: setRefreshMode,
     mount: mount, unmount: unmount,
     detach: detach, isDetached: isDetached, pushToDetached: pushToDetached,

@@ -52,6 +52,7 @@ A plugin editor that isn't very easy to use. Currently, supports the following f
 - [X] CraftEngine item editing
 - [X] CraftEngine font image editing
 - [X] MiniMessage editing
+- [X] Visual item lore editing with draggable font symbols and optional ascent variants
 - [X] Config error inspection (ERROR / WARN / WEAK_WARN / INFO, IDE-style)
 - [X] Whole-project problem list in a separate window (检查 / Checks → Debug, filter + search)
 - [X] Autocomplete for CraftEngine items, blocks, textures, models, sounds, particles, enchantments…
@@ -66,8 +67,26 @@ A plugin editor that isn't very easy to use. Currently, supports the following f
 ## CraftEngine tooling
 
 Set the vanilla Minecraft `assets` folder in **Settings → CraftEngine tools** (auto-detected when
-possible) and the editor indexes it once (about 30 ms for version `26.3`) to power three features:
+possible) and the editor indexes it once (about 30 ms for version `26.3`) to power the tooling below:
 
+- **MiniMessage and Lore editors** share Minecraft pixel previews and a searchable **Project tags**
+  picker for global variables, font images, fonts, and translations. Preview nested globals and their
+  arguments, or turn off expansion to inspect the raw tags. The shift tools insert a signed
+  `<shift:N>` at the caret or nudge an existing tag by 1 or 10 pixels. The MiniMessage editor
+  also offers the HTML preview for standard formatting.
+- **Lore editor** — the pencil button beside an item's lore opens the visual editor. Existing
+  MiniMessage source and empty lore lines are preserved. Search the font symbol library, drag a
+  symbol into a line, then drag it horizontally to edit its `<shift:N>`; arrow keys nudge by one
+  pixel, or ten with Shift. The current line can still be opened in the MiniMessage formatter.
+  Vertical dragging is a preview until **保存时自动创建 ascent 字体变体** is checked: `shift`
+  cannot move vertically. Saving with that option creates a separate `images:` YAML configuration
+  with `ascent = original ascent - Y`, assigns fresh character code points, and updates only the
+  edited occurrence's reference. The original symbol and PNG are reused without modification.
+  Default files go under `resources/<pack>/configuration/choteneditor/images/`, using
+  `<name>_ascent_XX.yml` or `<name>_ascent_minus_XX.yml` for a negative ascent. Each generated
+  file's name and path can be changed before saving. Existing different files are never overwritten;
+  invalid ascent values (`ascent > height`) are rejected. Use the normal editor Save afterwards
+  to persist the item's lore source. Run `npm run test:lore` for model, filesystem, and Chromium tests.
 - **Autocomplete** — item / block / texture / model / sound event / particle / enchantment /
   potion effect / entity / biome / attribute / painting / jukebox song ids, merged with the ids
   harvested from your own CraftEngine packs. Look for the `▾` button on the right of an input.

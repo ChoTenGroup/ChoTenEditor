@@ -171,7 +171,7 @@
       : 'rgba(' + c.r + ',' + c.g + ',' + c.b + ',' + a + ')';
   }
   function scaleColor(c, f) {
-    return { r: Math.round(c.r * f), g: Math.round(c.g * f), b: Math.round(c.b * f), a: c.a == null ? 1 : c.a };
+    return { r: Math.floor(c.r * f), g: Math.floor(c.g * f), b: Math.floor(c.b * f), a: c.a == null ? 1 : c.a };
   }
   function lerpColor(a, b, k) {
     return {
@@ -284,9 +284,9 @@
     if (!m || !m.readBinary) return Promise.resolve(null);
     return m.readBinary(p).then(function (r) { return (r && r.success) ? r.dataUrl : null; }).catch(function () { return null; });
   }
-  function loadImagePath(p) {
+  function loadImagePath(p, reload) {
     if (!p) return Promise.resolve(null);
-    if (_imgCache.has(p)) return _imgCache.get(p);
+    if (!reload && _imgCache.has(p)) return _imgCache.get(p);
     var pr = readDataUrl(p).then(function (url) {
       if (!url || typeof Image === 'undefined') return null;
       return new Promise(function (res) {
@@ -571,7 +571,7 @@
         var y0 = r * cellH;
         var trimmed = atlas ? trimmedWidth(atlas, x0, y0, cellW, cellH) : 0;
         glyphs[cp] = {
-          type: 'bitmap', img: img,
+          type: 'bitmap', img: img, colored: true,
           sx: x0, sy: y0, sw: cellW, sh: cellH,
           w: Math.round(cellW * scale), h: Math.round(renderH),
           advance: mcGlyphAdvance(trimmed, rawScale),
@@ -671,17 +671,21 @@
    */
   function parseText(text, opts) {
     var o = opts || {};
-    var resolveTags = o.resolveTags !== false && options.resolveTags !== false;
+    // Embedded editors can resolve their source independently of the preview panel's toggles.
+    var tagOptions = o.independentTags ? {} : options;
+    var resolveTags = o.resolveTags !== false && tagOptions.resolveTags !== false;
     // 两个命名空间各自可关: 关掉时标签按普通文本原样显示 (方便看到原始配置)
-    var mmOn = resolveTags && o.resolveMiniMessage !== false && options.resolveMiniMessage !== false;
-    var ceOn = resolveTags && o.resolveCeTags !== false && options.resolveCeTags !== false;
+    var mmOn = resolveTags && o.resolveMiniMessage !== false && tagOptions.resolveMiniMessage !== false;
+    var ceOn = resolveTags && o.resolveCeTags !== false && tagOptions.resolveCeTags !== false;
     o = Object.assign({}, o, { mmOn: mmOn, ceOn: ceOn });
+    if (!o.expansion) o.expansion = { stack: [], remaining: 128, characters: 100000 };
     var items = [];
     var style = o.style ? cloneStyle(o.style) : defaultStyle();
     if (o.baseColor) style.color = o.baseColor;
     var grads = {};        // gradId -> {type:'gradient'|'rainbow', stops, phase, reversed}
     var gradSeq = 0;
     var fontStack = [];
+    var appearanceStack = [];
     var lines = [];        // 行高累计
     var lineH = LINE_HEIGHT;
     var lineCount = 1;
@@ -694,6 +698,10 @@
       // ---- 转义 ----
       if (ch === '\\' && i + 1 < s.length && (s[i + 1] === '<' || s[i + 1] === '\\' || s[i + 1] === '&')) {
         pushGlyph(items, s[i + 1], style);
+        if (o.trackSource) {
+          items[items.length - 1].sourceStart = i;
+          items[items.length - 1].sourceEnd = i + 2;
+        }
         i += 2; continue;
       }
       // ---- 旧版 § 颜色码 ----
@@ -705,18 +713,18 @@
           i += 2; continue;
         }
         if (LEGACY_FORMATS[code]) { style[LEGACY_FORMATS[code]] = true; i += 2; continue; }
-        if (code === 'r') { style = defaultStyle(); i += 2; continue; }
+        if (code === 'r') { style = defaultStyle(); fontStack.length = appearanceStack.length = 0; i += 2; continue; }
       }
       // ---- & 颜色码 (部分配置文件使用) ----
       if (ch === '&' && i + 1 < s.length && /^[0-9a-fk-or]$/i.test(s[i + 1])) {
         var c2 = s[i + 1].toLowerCase();
         if (LEGACY_COLORS[c2]) { style.color = hexToRgb(LEGACY_COLORS[c2]); i += 2; continue; }
         if (LEGACY_FORMATS[c2]) { style[LEGACY_FORMATS[c2]] = true; i += 2; continue; }
-        if (c2 === 'r') { style = defaultStyle(); i += 2; continue; }
+        if (c2 === 'r') { style = defaultStyle(); fontStack.length = appearanceStack.length = 0; i += 2; continue; }
       }
       // ---- 换行 ----
       if (ch === '\n') {
-        items.push({ kind: 'break' });
+        items.push(o.trackSource ? { kind: 'break', sourceStart: i, sourceEnd: i + 1 } : { kind: 'break' });
         lineCount++;
         i++; continue;
       }
@@ -725,10 +733,19 @@
         var close = findTagEnd(s, i);
         if (close > i) {
           var raw = s.slice(i + 1, close);
+          var firstItem = items.length;
           var handled = applyTag(raw, style, grads, function (g) { gradSeq = Math.max(gradSeq, g); },
-            items, o, fontStack);
+            items, o, fontStack, appearanceStack);
           if (handled) {
-            if (handled === 'break') { lineCount++; }
+            if (o.trackSource) {
+              for (var itemIndex = firstItem; itemIndex < items.length; itemIndex++) {
+                items[itemIndex].sourceStart = i;
+                items[itemIndex].sourceEnd = close + 1;
+              }
+            }
+            for (var added = firstItem; added < items.length; added++) {
+              if (items[added].kind === 'break') lineCount++;
+            }
             if (handled === 'consumed') { /* nothing */ }
             i = close + 1;
             continue;
@@ -739,6 +756,10 @@
       var cp = s.codePointAt(i);
       var clen = cp > 0xFFFF ? 2 : 1;
       pushGlyph(items, s.slice(i, i + clen), style);
+      if (o.trackSource) {
+        items[items.length - 1].sourceStart = i;
+        items[items.length - 1].sourceEnd = i + clen;
+      }
       i += clen;
     }
     // ---- 渐变着色 ----
@@ -766,6 +787,7 @@
     for (var i = start + 1; i < s.length; i++) {
       var c = s[i];
       if (c === '\n') return -1;
+      if (quote && c === '\\') { i++; continue; }
       if (quote) { if (c === quote) quote = null; continue; }
       if (c === "'" || c === '"') { quote = c; continue; }
       if (c === '>') return i;
@@ -793,6 +815,11 @@
       var deco = DECOR_ALIASES[low];
       if (deco) { st[deco] = !negated; continue; }
       if (low === 'shadow') { st.shadow = !negated; continue; }
+      if (!negated && /^(?:color|colour):/.test(low)) {
+        var color = parseColor(low.slice(low.indexOf(':') + 1));
+        if (color) st.color = color;
+        continue;
+      }
       if (NAMED_COLORS[low]) { if (!negated) st.color = hexToRgb(NAMED_COLORS[low]); continue; }
       var hex = parseColor(low);
       if (hex && /^#/.test(low)) { if (!negated) st.color = hex; continue; }
@@ -813,7 +840,7 @@
     for (var i = 0; i < text.length; i++) pushGlyph(items, text[i], st);
   }
 
-  function applyTag(raw, style, grads, bump, items, o, fontStack) {
+  function applyTag(raw, style, grads, bump, items, o, fontStack, appearanceStack) {
     var name = raw;
     var arg = '';
     var ci = raw.indexOf(':');
@@ -830,21 +857,38 @@
     var off = closing || negated;
     var mm = o.mmOn !== false;   // MiniMessage 命名空间是否启用
     var ce = o.ceOn !== false;   // CraftEngine 命名空间是否启用
+    function applyAppearance(key, values) {
+      if (closing) {
+        for (var i = appearanceStack.length - 1; i >= 0; i--) {
+          if (appearanceStack[i].key !== key) continue;
+          // Closing a parent also closes the formatting nested inside it.
+          for (var j = appearanceStack.length - 1; j >= i; j--) Object.assign(style, appearanceStack[j].previous);
+          appearanceStack.length = i;
+          break;
+        }
+        return true;
+      }
+      var previous = {};
+      Object.keys(values).forEach(function (prop) { previous[prop] = style[prop]; });
+      appearanceStack.push({ key: key, previous: previous });
+      Object.assign(style, values);
+      return true;
+    }
 
     // ==================== MiniMessage ====================
     // 装饰: <i>/<italic>/<em> ... ; <!i>/</i>  = 去掉该样式
     var deco = DECOR_ALIASES[low];
     if (deco) {
       if (!mm) return false;
-      style[deco] = !off;
-      return true;
+      var value = {};
+      value[deco] = !off;
+      return applyAppearance(deco, value);
     }
     if (low === 'reset') {
       if (!mm) return false;
-      var d = defaultStyle();
-      Object.keys(d).forEach(function (k) { style[k] = d[k]; });
-      style.bold = style.italic = style.underlined = style.strikethrough = style.obfuscated = false;
-      style.gradId = null;
+      Object.assign(style, cloneStyle(o.style || defaultStyle()));
+      if (o.baseColor) style.color = o.baseColor;
+      fontStack.length = appearanceStack.length = 0;
       return true;
     }
     if (low === 'newline' || low === 'br') {
@@ -862,21 +906,17 @@
     // 颜色
     if (low === 'color' || low === 'colour') {
       if (!mm) return false;
-      if (off) { style.color = null; return true; }
       var c = parseColor(unquote(arg));
-      if (c) style.color = c;
-      return true;
+      return closing || c ? applyAppearance('color', { color: c, gradId: null }) : true;
     }
     if (NAMED_COLORS[low]) {
       if (!mm) return false;
-      style.color = off ? null : hexToRgb(NAMED_COLORS[low]);
-      return true;
+      return applyAppearance(low, { color: negated ? null : hexToRgb(NAMED_COLORS[low]), gradId: null });
     }
     var hx = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(low);
     if (hx) {
       if (!mm) return false;
-      style.color = off ? null : parseColor(low);
-      return true;
+      return applyAppearance(low, { color: negated ? null : parseColor(low), gradId: null });
     }
     if (low === 'font') {
       if (!mm) return false;
@@ -892,7 +932,8 @@
     // 渐变 / 彩虹 / 过渡
     if (low === 'gradient' || low === 'rainbow' || low === 'transition') {
       if (!mm) return false;
-      if (off) { style.gradId = null; return true; }
+      if (closing) return applyAppearance(low, {});
+      if (negated) return applyAppearance(low, { gradId: null });
       var id = '$g' + (++_gradCounter);
       if (low === 'rainbow') {
         grads[id] = { type: 'rainbow', phase: parseFloat(unquote(arg)) || 0 };
@@ -900,8 +941,7 @@
         var stops = splitArgs(arg).map(function (x) { return parseColor(unquote(x)); }).filter(Boolean);
         grads[id] = { type: low === 'transition' ? 'transition' : 'gradient', stops: stops.length ? stops : [hexToRgb('#FFFFFF')] };
       }
-      style.gradId = id;
-      return true;
+      return applyAppearance(low, { gradId: id });
     }
 
     // 点击 / 悬浮 / 插入: 改变的是交互而非外观, 预览里直接消费掉
@@ -912,8 +952,10 @@
     // 翻译: 先查工程译文, 查不到就灰占位
     if (MM_TRANSLATE[low]) {
       if (!mm) return false;
-      var tval = langLookup(unquote(arg));
-      if (tval != null) { parseTextInto(tval, style, items, grads, o); return true; }
+      var translationArgs = splitArgs(arg);
+      var translationKey = unquote(translationArgs[0]);
+      var tval = langLookup(translationKey, o.projectLangs);
+      if (tval != null && expandReference('translate', translationKey, tval, translationArgs.slice(1), style, items, grads, o)) return true;
       pushPlaceholder(items, '<' + low + ':' + arg + '>', style);
       return true;
     }
@@ -926,55 +968,44 @@
 
     // ==================== CraftEngine ====================
     if (!ce) return false;
-    if (low === 'shift') {
+    if (low === 'shift' && !off) {
       var px = null;
-      if (/^-?\d+(\.\d+)?$/.test(unquote(arg))) px = parseFloat(unquote(arg));
-      else if (options.mcRoot) px = null;
-      if (px != null && isFinite(px)) {
+      if (/^[-+]?\d+$/.test(unquote(arg))) px = Number(unquote(arg));
+      if (px != null && px >= -2147483648 && px <= 2147483647) {
         items.push({ kind: 'shift', dx: px, style: cloneStyle(style) });
         return true;
       }
-      // 无法解析时按 0 处理 (offset-characters 未配?)
-      items.push({ kind: 'shift', dx: 0, style: cloneStyle(style) });
-      return true;
+      if (o.textIssues) o.textIssues.add('invalid:shift:' + arg);
+      return false;
     }
     if (low === 'image') {
       var parts = splitArgs(arg).map(function (x) { return unquote(x); });
       var imgId = parts.length >= 2 ? parts[0] + ':' + parts[1] : (parts[0] || '');
-      var row = parts.length >= 4 ? parseInt(parts[2], 10) : null;
-      var col = parts.length >= 4 ? parseInt(parts[3], 10) : null;
-      var fmt = parts.length >= 4 ? parts[4] : (parts.length === 3 ? parts[2] : null);
+      var row = /^[-+]?\d+$/.test(parts[2] || '') ? Number(parts[2]) : null;
+      var col = row != null && parts.length >= 4 ? parseInt(parts[3], 10) : null;
+      var fmt = row != null ? parts[4] : parts[2];
       var st2 = fmt ? styleFromFormat(fmt, style) : cloneStyle(style);
-      var info = options.resolveImages === false ? null : imageGlyph(imgId, row, col);
+      var info = o.resolveImages === false || (!o.independentTags && options.resolveImages === false) ? null : imageGlyph(imgId, row, col, o.loreImages);
+      if (o.textIssues && (!info || info.missing)) o.textIssues.add('missing:image:' + imgId);
       items.push({
         kind: 'image', id: imgId, row: row, col: col,
-        info: info, style: st2, tag: '<image:' + arg + '>'
+        info: info, style: st2, gradId: st2.color === style.color ? st2.gradId : null, tag: '<image:' + arg + '>'
       });
       return true;
     }
-    if (low === 'global') {
-      var ga = splitArgs(arg).map(function (x) { return x; });
+    if (low === 'global' && !off) {
+      var ga = splitArgs(arg);
       var gid = unquote(ga[0] || '');
-      if (options.resolveGlobals !== false && _projectData.globals[gid] != null) {
-        var body = String(_projectData.globals[gid]);
-        // 支持 <arg:0> 等索引参?
-        var args = ga.slice(1).map(function (x) { return unquote(x); });
-        body = body.replace(/<arg:(\d+)>/g, function (m, idx) {
-          var v = args[parseInt(idx, 10)];
-          return v != null ? v : m;
-        });
-        var sub = parseTextInto(body, style, items, grads, o);
-        return true;
-      }
-      // 未定? 原样保留
-      return false;
+      if (o.resolveGlobals === false || (!o.independentTags && options.resolveGlobals === false)) return false;
+      var globals = o.projectGlobals || _projectData.globals;
+      var body = Object.prototype.hasOwnProperty.call(globals, gid) ? globals[gid] : null;
+      return expandReference('global', gid, body, ga.slice(1), style, items, grads, o);
     }
     // CE 的 i18n(服务端语言) / l10n(客户端语言); MiniMessage 的 lang/translate 已在上方处理
-    if (low === 'i18n' || low === 'l10n') {
-      var key = unquote(arg);
-      var val = langLookup(key);
-      if (val != null) { parseTextInto(val, style, items, grads, o); return true; }
-      return false;
+    if ((low === 'i18n' || low === 'l10n') && !off) {
+      var langArgs = splitArgs(arg);
+      var key = unquote(langArgs[0]);
+      return expandReference(low, key, langLookup(key, o.projectLangs), langArgs.slice(1), style, items, grads, o);
     }
     if (low === 'expr') {
       var ea = splitArgs(arg);
@@ -998,6 +1029,12 @@
     }
     if (low === 'arg' || low === 'viewer_arg' || low === 'var' || low === 'papi' ||
         low === 'viewer_papi' || low === 'rel_papi') {
+      if (low === 'arg' && !off && o.referenceArgs && /^\d+$/.test(unquote(arg))) {
+        var value = o.referenceArgs.values[Number(unquote(arg))];
+        if (value != null && consumeExpansion(o.expansion, value)) {
+          return parseTextInto(value, style, items, grads, Object.assign({}, o, { referenceArgs: o.referenceArgs.parent }));
+        }
+      }
       // papi 支持 <papi:name:default> —— 预览里没有 PlaceholderAPI, 有默认值就显示默认值
       if (low === 'papi' || low === 'viewer_papi' || low === 'rel_papi') {
         var pa = splitArgs(arg);
@@ -1032,11 +1069,33 @@
     for (var i = 0; i < tmp.items.length; i++) items.push(tmp.items[i]);
     return true;
   }
+  function expandReference(type, id, value, args, style, items, grads, o) {
+    var expansion = o.expansion, ref = type + ':' + id;
+    var body = value == null ? null : String(value), reason;
+    if (body == null) reason = 'missing';
+    else if (expansion.stack.indexOf(ref) !== -1) reason = 'cycle';
+    else if (expansion.stack.length >= 20 || !consumeExpansion(expansion, body)) reason = 'limit';
+    if (reason) {
+      if (o.textIssues) o.textIssues.add(reason + ':' + ref);
+      return false;
+    }
+    var scope = args.length ? { values: args.map(unquote), parent: o.referenceArgs } : o.referenceArgs;
+    expansion.stack.push(ref);
+    try { return parseTextInto(body, style, items, grads, Object.assign({}, o, { referenceArgs: scope })); }
+    finally { expansion.stack.pop(); }
+  }
+  function consumeExpansion(expansion, value) {
+    if (expansion.remaining <= 0 || value.length > expansion.characters) return false;
+    expansion.remaining--;
+    expansion.characters -= value.length;
+    return true;
+  }
   function unquote(s) {
     s = String(s == null ? '' : s).trim();
     if (s.length >= 2) {
       var a = s.charAt(0), b = s.charAt(s.length - 1);
-      if ((a === "'" && b === "'") || (a === '"' && b === '"')) return s.slice(1, -1);
+      if ((a === "'" && b === "'") || (a === '"' && b === '"'))
+        return s.slice(1, -1).replace(/\\(.)/g, function (part, ch) { return ch === a || ch === '\\' ? ch : part; });
     }
     return s;
   }
@@ -1047,6 +1106,7 @@
     var q = null;
     for (var i = 0; i < String(arg).length; i++) {
       var c = arg[i];
+      if (q && c === '\\' && i + 1 < arg.length) { cur += c + arg[++i]; continue; }
       if (q) { cur += c; if (c === q) q = null; continue; }
       if (c === "'" || c === '"') { q = c; cur += c; continue; }
       if (c === ':') { out.push(cur); cur = ''; continue; }
@@ -1118,10 +1178,10 @@
     _randCache[id] = String(v);
     return _randCache[id];
   }
-  function langLookup(key) {
+  function langLookup(key, projectLangs) {
     if (!key) return null;
-    var pd = _projectData.langs || {};
-    if (pd[key] != null) return pd[key];
+    var pd = projectLangs || _projectData.langs || {};
+    if (Object.prototype.hasOwnProperty.call(pd, key) && pd[key] != null) return pd[key];
     var A = assets();
     if (A && A.langObject) {
       var o = A.langObject(options.lang) || A.langObject('en_us');
@@ -1451,14 +1511,18 @@
     if (it.kind === 'shift') return it.dx || 0;
     if (it.kind === 'head') return 9;
     if (it.kind === 'image') {
-      if (it.info && it.info.advance != null) return it.info.advance;
-      if (it.info && it.info.img) return it.info.width + 1;
+      if (it.info) {
+        var imageAdvance = it.info.advance != null ? it.info.advance : it.info.width + 1;
+        return imageAdvance + (!it.info.offsetOnly && it.style && it.style.bold ? 1 : 0);
+      }
       return 7;   // 未解析的占位块宽度
     }
     var g = glyphFor(it.cp, it.style && it.style.font);
     if (!g) return 6;
+    if (g.type === 'space') return g.advance || 4;
+    if (g.offsetOnly) return g.advance || 0;
     var adv = g.advance || 6;
-    if (it.style && it.style.bold) adv += 1;
+    if (it.style && it.style.bold) adv += g.os === 2 ? 0.5 : 1;
     return adv;
   }
 
@@ -1468,7 +1532,7 @@
   }
   function drawItems(ctx, items, x, y, o) {
     var opts = o || {};
-    var shadow = opts.shadow !== false && options.shadow !== false;
+    var shadow = opts.shadow !== false && (opts.independentTags || options.shadow !== false);
     var cx = x, cy = y;
     var startX = x;
     var width = 0, maxW = 0;
@@ -1499,7 +1563,11 @@
       // 游戏 javap 语义: GlyphInfo.shadowOffset/boldOffset = 1 GUI px ÷ oversample,
       // unihex (os=2) 的阴影与加粗副本只偏移 0.5 GUI px (1 纹素), 普通字形仍是 1。
       var bo = (g.os === 2) ? 0.5 : 1;
-      if (itemShadow) drawGlyph(ctx, g, it, cx + bo, baseY + bo, scaleColor(color, SHADOW_FACTOR));
+      if (itemShadow) {
+        var shadowColor = scaleColor(color, SHADOW_FACTOR);
+        drawGlyph(ctx, g, it, cx + bo, baseY + bo, shadowColor);
+        if (it.style && it.style.bold) drawGlyph(ctx, g, it, cx + 2 * bo, baseY + bo, shadowColor);
+      }
       if (it.style && it.style.obfuscated) {
         // 混淆: 用随机字形的形状, 保留颜色 (静化以便可读)
         drawGlyph(ctx, g, it, cx, baseY, color);
@@ -1536,6 +1604,14 @@
   // 字形实例唯一 id: 着色缓存键必须区分「不同来源图片」——系统合成字形与不同字体页的
   // 位图字形可能共享相同裁剪坐标 (0,0,8,8), 只用坐标+颜色当键会让所有中文串成第一个字。
   var _glyphSeq = 0;
+  var _bitmapCells = new WeakMap();
+  function bitmapCell(image, sx, sy, sw, sh) {
+    var cells = _bitmapCells.get(image);
+    if (!cells) { cells = new Map(); _bitmapCells.set(image, cells); }
+    var key = [sx, sy, sw, sh].join(',');
+    if (!cells.has(key)) cells.set(key, {});
+    return cells.get(key);
+  }
   function glyphUid(g) {
     if (g._uid == null) g._uid = ++_glyphSeq;
     return g._uid;
@@ -1546,7 +1622,8 @@
   }
   function tintedGlyph(g, color) {
     if (!document || !document.createElement) return null;
-    var key = glyphUid(g) + '|' + colorKey(color);
+    var cell = g.colored ? bitmapCell(g.img, g.sx, g.sy, g.sw, g.sh) : g;
+    var key = glyphUid(cell) + '|' + colorKey(color);
     var hit = _tintCache.get(key);
     if (hit) return hit;
     var cv;
@@ -1560,10 +1637,24 @@
     c.imageSmoothingEnabled = false;
     try { c.drawImage(g.img, g.sx, g.sy, g.sw, g.sh, 0, 0, cv.width, cv.height); }
     catch (e) { return null; }
-    c.globalCompositeOperation = 'source-in';
-    c.fillStyle = rgbCss(color);
-    c.fillRect(0, 0, cv.width, cv.height);
-    c.globalCompositeOperation = 'source-over';
+    if (g.colored) {
+      // BitmapProvider uses RGBA textures. Minecraft multiplies the texel RGB
+      // by the text color, preserving colored artwork and transparent edges.
+      var pixels;
+      try { pixels = c.getImageData(0, 0, cv.width, cv.height); }
+      catch (e) { return null; }
+      var rgba = pixels.data;
+      for (var i = 0; i < rgba.length; i += 4) {
+        rgba[i] *= color.r / 255; rgba[i + 1] *= color.g / 255; rgba[i + 2] *= color.b / 255;
+        rgba[i + 3] *= color.a == null ? 1 : color.a;
+      }
+      c.putImageData(pixels, 0, 0);
+    } else {
+      c.globalCompositeOperation = 'source-in';
+      c.fillStyle = rgbCss(color);
+      c.fillRect(0, 0, cv.width, cv.height);
+      c.globalCompositeOperation = 'source-over';
+    }
     if (_tintCache.size >= _TINT_CAP) {
       var f = _tintCache.keys().next();
       if (!f.done) _tintCache.delete(f.value);
@@ -1575,8 +1666,9 @@
     if (g.type === 'fallback') {
       ctx.fillStyle = rgbCss(color);
       for (var ry = 0; ry < g.px.length; ry++) {
+        var shear = it.style && it.style.italic ? 1 + ((g.ascent == null ? g.h - 1 : g.ascent) - 7 - ry) / 4 : 0;
         for (var rx = 0; rx < g.px[ry].length; rx++) {
-          if (g.px[ry][rx]) ctx.fillRect(x + rx, y + ry, 1, 1);
+          if (g.px[ry][rx]) ctx.fillRect(x + rx + shear, y + ry, 1, 1);
         }
       }
       return;
@@ -1660,7 +1752,7 @@
       }
       if (it.style && it.style.italic) {
         ctx.save();
-        ctx.transform(1, 0, -0.25, 1, 0.25 * g.h, 0);
+        ctx.transform(1, 0, -0.25, 1, 1 + (y + (g.ascent != null ? g.ascent : g.h - 1) - 7) / 4, 0);
         // sprite 是纹素分辨率 (unihex os=2 时 16 高), 必须按 GUI 尺寸 g.w/g.h 落笔,
         // 在当前变换 (设备像素) 上做最近邻采样 —— scale≥2 时每纹素恰好 1 屏幕像素。
         ctx.drawImage(sprite, x, y, g.w, g.h);
@@ -1708,18 +1800,15 @@
       ctx.restore();
       return;
     }
-    var sx = info.sx || 0, sy = info.sy || 0;
-    var sw = info.sw, sh = info.sh;
+    var glyph = { img: info.img, sx: info.sx, sy: info.sy, sw: info.sw, sh: info.sh, w: w, h: h, ascent: asc, colored: true };
+    var bold = it.style && it.style.bold;
     if (shadow) {
-      try {
-        ctx.save();
-        ctx.globalAlpha = 0.35;
-        ctx.drawImage(info.img, sx, sy, sw, sh, x + 1, top + 1, w, h);
-        ctx.restore();
-      } catch (e) { /* ignore */ }
+      var shade = scaleColor(color, SHADOW_FACTOR);
+      drawGlyph(ctx, glyph, it, x + 1, top + 1, shade);
+      if (bold) drawGlyph(ctx, glyph, it, x + 2, top + 1, shade);
     }
-    try { ctx.drawImage(info.img, sx, sy, sw, sh, x, top, w, h); }
-    catch (e) { /* ignore */ }
+    drawGlyph(ctx, glyph, it, x, top, color);
+    if (bold) drawGlyph(ctx, glyph, it, x + 1, top, color);
   }
   function drawHeadPlaceholder(ctx, x, y, color, shadow) {
     if (shadow) { ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x + 1, y - 7, 8, 8); }
@@ -1734,6 +1823,14 @@
   // ---------------- 字体图像 (CraftEngine images 段) ----------------
   function imageCodepoints(entry) {
     if (!entry) return null;
+    if (entry._configPath && root.CELoreModel) {
+      var chars = root.CELoreModel.charsOf(entry);
+      if (chars == null) return null;
+      if (typeof chars === 'number') return [[chars]];
+      return (Array.isArray(chars) ? chars : [chars]).map(function (line) {
+        return Array.from(root.CELoreModel.decodeChars(line), function (ch) { return ch.codePointAt(0); });
+      });
+    }
     var raw = entry.chars != null ? entry.chars : (entry.char != null ? entry.char : entry.unicode);
     if (raw == null) return null;
     if (Array.isArray(raw)) {
@@ -1745,6 +1842,7 @@
     return [decodeChars(raw)];
   }
   function imageFontId(entry, imageId) {
+    if (entry && entry._configPath && root.CELoreModel) return root.CELoreModel.fontOf(entry, imageId);
     var raw = entry && entry.font != null ? entry.font : null;
     return normalizeResourceId(raw || resourceNamespace(imageId, activeNamespace() || 'minecraft') + ':default', resourceNamespace(imageId, 'minecraft'));
   }
@@ -1775,15 +1873,25 @@
             map[cp] = {
               type: 'bitmap', img: info.img, sx: info.sx, sy: info.sy, sw: info.sw, sh: info.sh,
               w: info.width, h: info.height, advance: info.advance != null ? info.advance : info.width + 1,
-              ascent: ascent != null ? ascent : info.ascent, offsetOnly: !!info.offsetOnly
+              ascent: ascent != null ? ascent : info.ascent, offsetOnly: !!info.offsetOnly, colored: true
             };
           }
         }
       }
     });
   }
-  function imageGlyph(id, row, col) {
+  function imageGlyph(id, row, col, loreImages) {
+    if (loreImages && root.CELoreModel) {
+      try {
+        var baseImage = root.CELoreModel.resolveImage(loreImages, id, row, col);
+        return imageGlyphFrom(baseImage.entry, baseImage.row, baseImage.col, baseImage.grid);
+      } catch (_) { return null; }
+    }
     var e = _projectData.images[id];
+    if (!e && id.indexOf(':') < 0) {
+      var matches = Object.keys(_projectData.images).filter(function (key) { return resourcePath(key) === id; });
+      if (matches.length === 1) e = _projectData.images[matches[0]];
+    }
     if (!e) return null;
     var entry = e;
     // ref 引用
@@ -1798,9 +1906,9 @@
     }
     return imageGlyphFrom(entry, row, col);
   }
-  function imageGlyphFrom(entry, row, col) {
+  function imageGlyphFrom(entry, row, col, resolvedGrid) {
     if (!entry) return null;
-    var grid = gridSize(entry);
+    var grid = resolvedGrid && (resolvedGrid.rows > 1 || resolvedGrid.cols > 1) ? resolvedGrid : gridSize(entry);
     var rows = grid ? grid.rows : 1;
     var cols = grid ? grid.cols : 1;
     var r = (row != null && !isNaN(row)) ? row : 0;
@@ -1894,6 +2002,10 @@
   }
   function gridSize(entry) {
     if (!entry) return null;
+    if (entry._configPath && root.CELoreModel) {
+      var grid = root.CELoreModel.gridOf(entry);
+      return grid.rows > 1 || grid.cols > 1 ? grid : null;
+    }
     if (entry.grid_size != null) {
       var raw = Array.isArray(entry.grid_size) ? entry.grid_size.join(',') : String(entry.grid_size);
       var g = raw.split(/[,x×\s]+/).filter(Boolean).map(Number);
@@ -1965,7 +2077,7 @@
     // 图片资源预加?
     for (var id in images) {
       if (!Object.prototype.hasOwnProperty.call(images, id)) continue;
-      await preloadImageEntry(id, images[id], images);
+      await preloadImageEntry(id, images[id]);
     }
     registerImageGlyphs(images);
     // CE 运行时生成模型 (model.generation → 磁盘上不存在的 json)
@@ -2119,7 +2231,7 @@
     }
   }
   // 找到图片文件的实际路? CE ?file ?namespace:path (相对资源?assets/<ns>/textures)
-  function imageFileCandidates(fileRef) {
+  function imageFileCandidates(fileRef, packRoot) {
     var s = String(fileRef || '');
     var i = s.indexOf(':');
     var ns = i === -1 ? null : s.slice(0, i);
@@ -2128,6 +2240,15 @@
     var out = [];
     // 1) 作为纹理 id 解析 —— 遍历该命名空间的全部根 (当前工程包 → 其它工程包 → 原版)
     var rel = p.replace(/^textures\//, '');
+    // Use the catalog's pack even when the vanilla asset index is unavailable.
+    var namespace = ns || 'minecraft';
+    if (packRoot && /^[a-z0-9_.-]+$/i.test(namespace) && /^[a-z0-9_./-]+$/i.test(p) &&
+        namespace !== '..' && !p.split('/').includes('..')) {
+      ['resourcepack', 'resourcepack_'].forEach(function (folder) {
+        var dir = String(packRoot).replace(/\\/g, '/') + '/' + folder + '/assets/' + namespace;
+        out.push(dir + '/textures/' + rel + '.png', dir + '/' + p + '.png');
+      });
+    }
     resolveCandidates('texture', (ns || 'minecraft') + ':' + rel).forEach(function (x) { out.push(x); });
     // 2) 直连工程目录 (贴图不一定放在 textures/ 下, 老工程常见)
     var dirs = nsDirsOf(ns);
@@ -2144,11 +2265,11 @@
       return true;
     });
   }
-  async function preloadImageEntry(id, entry, all) {
+  async function preloadImageEntry(id, entry, reload) {
     if (!entry || entry._img || !entry.file) return;
-    var cands = imageFileCandidates(entry.file);
+    var cands = imageFileCandidates(entry.file, entry._packRoot);
     for (var i = 0; i < cands.length; i++) {
-      var img = await loadImagePath(cands[i]);
+      var img = await loadImagePath(cands[i], reload);
       if (img) {
         entry._img = img; entry._path = cands[i];
         // CE 图像也可能指向动画帧条: 预加载时一并算出静态帧窗口
@@ -3107,99 +3228,102 @@
   }
 
   // ---- 物品 Lore / 悬浮提示 ----
-  // 抽出「工具提示面板」的画法, 供物品提示(lore)与物品栏(item)两个场景共用
-  //
-  // 原版几何 (TooltipRenderUtil.java:16-58, GuiGraphics.java:749-792):
-  //   · 每行文字高 10 (ClientTextTooltip.getHeight = 10), 但第 0 行额外 +2 (:779/:787)
-  //     → 名称行步进 12, 之后每行步进 10
-  //   · 提示框在文字内容外各留 PADDING=3, 再各留 MARGIN=9, 合计每边扩 12
-  //   · 背景/边框是 9 宫格贴图 tooltip/background 与 tooltip/frame,
-  //     命名随 tooltip_style 变化: tooltip/<style>_background / _frame
-  //   · 贴图缺失时回退到旧版实心底色 + 稀有度描边 (本机 mcRoot 无 gui/sprites 时必须走这条路)
-  var TOOLTIP_PAD = 3;    // TooltipRenderUtil.PADDING
-  var TOOLTIP_MARGIN = 9; // TooltipRenderUtil.MARGIN
-  var TOOLTIP_LINE = 10;  // ClientTextTooltip.getHeight
-
-  // 9 宫格切图 —— 按 .mcmeta 里 gui.scaling (type=nine_slice) 声明的 border 切角。
-  // 原版 tooltip/background 与 tooltip/frame 都是 100x100, border 分别为 9 / 10。
-  // 缺 mcmeta 时退回 16 分辨率下的常见值 (贴图宽度的 1/9, 上限 16)。
-  function drawNineSlice(ctx, img, sw, sh, dx, dy, dw, dh, border, stretchInner) {
-    var b = border;
-    if (!(b > 0)) b = Math.min(16, Math.max(1, Math.round(Math.min(sw, sh) / 9)));
-    b = Math.min(b, Math.floor(sw / 2), Math.floor(sh / 2));
-    if (b <= 0) { ctx.drawImage(img, dx, dy, dw, dh); return; }
-    var sInnerW = sw - b * 2, sInnerH = sh - b * 2;
-    var dInnerW = dw - b * 2, dInnerH = dh - b * 2;
-    // 四角 (原样)
-    ctx.drawImage(img, 0, 0, b, b, dx, dy, b, b);
-    ctx.drawImage(img, sw - b, 0, b, b, dx + dw - b, dy, b, b);
-    ctx.drawImage(img, 0, sh - b, b, b, dx, dy + dh - b, b, b);
-    ctx.drawImage(img, sw - b, sh - b, b, b, dx + dw - b, dy + dh - b, b, b);
-    // 四边: 原版 nine_slice 把非 stretch_inner 的边块「平铺」, stretch_inner 时拉伸。
-    // 提示框背景二者视觉等价 (边块是竖向/横向的纯色渐变), 这里统一按拉伸处理。
-    if (sInnerW > 0 && dInnerW > 0) {
-      ctx.drawImage(img, b, 0, sInnerW, b, dx + b, dy, dInnerW, b);
-      ctx.drawImage(img, b, sh - b, sInnerW, b, dx + b, dy + dh - b, dInnerW, b);
-    }
-    if (sInnerH > 0 && dInnerH > 0) {
-      ctx.drawImage(img, 0, b, b, sInnerH, dx, dy + b, b, dInnerH);
-      ctx.drawImage(img, sw - b, b, b, sInnerH, dx + dw - b, dy + b, b, dInnerH);
-    }
-    // 中心
-    if (sInnerW > 0 && sInnerH > 0 && dInnerW > 0 && dInnerH > 0) {
-      ctx.drawImage(img, b, b, sInnerW, sInnerH, dx + b, dy + b, dInnerW, dInnerH);
-    }
+  // Minecraft 26.2: both tooltip sprites occupy the same rectangle, 12 GUI
+  // pixels outside the text. The title adds a 2px drawing gap, not box height.
+  var TOOLTIP_PAD = 3, TOOLTIP_MARGIN = 9, TOOLTIP_LINE = 10;
+  var TOOLTIP_INSET = TOOLTIP_PAD + TOOLTIP_MARGIN;
+  function tooltipBox(width, lineCount) {
+    return {
+      width: Math.ceil(width) + TOOLTIP_INSET * 2,
+      height: lineCount * TOOLTIP_LINE + TOOLTIP_INSET * 2 - (lineCount === 1 ? 2 : 0),
+      inset: TOOLTIP_INSET, titleGap: 2
+    };
   }
 
-  // 读取 tooltip 背景/边框贴图 + 它们在 .mcmeta 里声明的 nine_slice border
-  // 返回 { bg, frame } —— 每项是 { img, sw, sh, border } 或 null
-  var _tipSpriteCache = {};
-  async function loadOneTooltipSprite(id) {
-    try {
-      var hit = await loadImageAnyWithPath('texture', id);
-      if (!hit) return null;
-      var fr = await spriteFrameOf(hit.img, hit.path);
-      var img = hit.img;
-      var sw = img.width, sh = img.height;
-      if (fr) { img = fr.img; sw = fr.sw; sh = fr.sh; }
-      // gui.scaling.type = nine_slice → border 才是真正的切角尺寸
-      var border = 0, stretchInner = false, metaErr = null, metaRaw = null;
-      try {
-        var meta = await loadTextureMeta(hit.path);
-        metaRaw = meta ? JSON.stringify(meta).slice(0, 200) : null;
-        var sc = meta && meta.gui && meta.gui.scaling;
-        if (sc && (!sc.type || sc.type === 'nine_slice')) {
-          if (sc.border != null) border = sc.border | 0;
-          stretchInner = !!sc.stretch_inner;
+  function drawTooltipSprite(ctx, sprite, x, y, width, height) {
+    var scaling = sprite.scaling || {};
+    var sourceWidth = scaling.width || sprite.sw, sourceHeight = scaling.height || sprite.sh;
+    var ratioX = sprite.sw / sourceWidth, ratioY = sprite.sh / sourceHeight;
+    function segment(sx, sy, sw, sh, dx, dy, dw, dh, tiled) {
+      if (sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0) return;
+      var stepX = tiled ? sw : dw, stepY = tiled ? sh : dh;
+      for (var ty = 0; ty < dh; ty += stepY) {
+        for (var tx = 0; tx < dw; tx += stepX) {
+          var w = Math.min(stepX, dw - tx), h = Math.min(stepY, dh - ty);
+          ctx.drawImage(sprite.img, sx * ratioX, sy * ratioY, sw * ratioX * w / stepX, sh * ratioY * h / stepY,
+            dx + tx, dy + ty, w, h);
         }
-      } catch (e) { metaErr = String(e && e.message || e); }
-      return { img: img, sw: sw, sh: sh, border: border, stretchInner: stretchInner,
-               metaPath: hit.path, metaRaw: metaRaw, metaErr: metaErr };
-    } catch (e) { return null; }
-  }
-  async function loadTooltipSprites(style) {
-    var key = style ? String(style) : '';
-    if (key in _tipSpriteCache) return _tipSpriteCache[key];
-    var pr = style ? String(style) : '';
-    var ci = pr.indexOf(':');
-    var ns = ci === -1 ? 'minecraft' : pr.slice(0, ci);
-    var path = (ci === -1 ? pr : pr.slice(ci + 1)).replace(/^tooltip\//, '');
-    var bgId, frId;
-    if (path) {
-      bgId = ns + ':gui/sprites/tooltip/' + path + '_background';
-      frId = ns + ':gui/sprites/tooltip/' + path + '_frame';
-    } else {
-      bgId = 'minecraft:gui/sprites/tooltip/background';
-      frId = 'minecraft:gui/sprites/tooltip/frame';
+      }
     }
-    // 1.21.2+ 的 sprite 路径; 老版本/资源包里可能直接放在 textures/gui/ 下, 一并尝试
-    var bg = await loadOneTooltipSprite(bgId);
-    if (!bg) bg = await loadOneTooltipSprite(ns + ':gui/tooltip_background');
-    var frame = await loadOneTooltipSprite(frId);
-    if (!frame) frame = await loadOneTooltipSprite(ns + ':gui/tooltip_frame');
-    var res = { bg: bg, frame: frame };
-    _tipSpriteCache[key] = res;
-    return res;
+    if (scaling.type !== 'nine_slice' || (width === sourceWidth && height === sourceHeight)) {
+      segment(0, 0, sourceWidth, sourceHeight, x, y, width, height, scaling.type === 'tile');
+      return;
+    }
+    var border = scaling.border || 0;
+    function edge(side, size, target) {
+      return Math.max(0, Math.min(Number(typeof border === 'object' ? border[side] : border) || 0,
+        Math.floor(size / 2), Math.floor(target / 2)));
+    }
+    var left = edge('left', sourceWidth, width), right = edge('right', sourceWidth, width);
+    var top = edge('top', sourceHeight, height), bottom = edge('bottom', sourceHeight, height);
+    var sx = [0, left, sourceWidth - right, sourceWidth], sy = [0, top, sourceHeight - bottom, sourceHeight];
+    var dx = [x, x + left, x + width - right, x + width], dy = [y, y + top, y + height - bottom, y + height];
+    // An axis already at the sprite's declared size is copied intact.
+    if (width === sourceWidth) { sx = [0, sourceWidth]; dx = [x, x + width]; }
+    if (height === sourceHeight) { sy = [0, sourceHeight]; dy = [y, y + height]; }
+    for (var row = 0; row + 1 < sy.length; row++) {
+      for (var col = 0; col + 1 < sx.length; col++) {
+        var inner = (sx.length === 4 && col === 1) || (sy.length === 4 && row === 1);
+        segment(sx[col], sy[row], sx[col + 1] - sx[col], sy[row + 1] - sy[row],
+          dx[col], dy[row], dx[col + 1] - dx[col], dy[row + 1] - dy[row], inner && !scaling.stretch_inner);
+      }
+    }
+  }
+
+  async function loadOneTooltipSprite(id, packRoot, reload) {
+    var paths = imageFileCandidates(id, packRoot);
+    for (var i = 0; i < paths.length; i++) {
+      var path = paths[i];
+      var img = await loadImagePath(path, reload);
+      if (!img) continue;
+      if (reload) {
+        _jsonCache.delete(path + '.mcmeta');
+        _jsonCache.delete(path.replace(/\\.png$/i, '.mcmeta'));
+      }
+      var meta = await loadTextureMeta(path);
+      var frame = await spriteFrameOf(img, path);
+      var scaling = meta && meta.gui && meta.gui.scaling;
+      return { img: img, sw: frame ? frame.sw : img.width, sh: frame ? frame.sh : img.height,
+        scaling: scaling, border: scaling && scaling.border, stretchInner: scaling && scaling.stretch_inner, metaPath: path };
+    }
+    return null;
+  }
+  async function loadTooltipSprites(style, opts) {
+    var id = style ? String(style).trim() : '';
+    var namespace = resourceNamespace(id, 'minecraft');
+    var path = id.slice(id.indexOf(':') + 1);
+    var base = namespace + ':gui/sprites/tooltip/';
+    var packRoot = opts && opts.packRoot, reload = opts && opts.reload;
+    var sprites = await Promise.all([
+      loadOneTooltipSprite(base + (path ? path + '_background' : 'background'), packRoot, reload),
+      loadOneTooltipSprite(base + (path ? path + '_frame' : 'frame'), packRoot, reload)
+    ]);
+    return { bg: sprites[0], frame: sprites[1] };
+  }
+  function drawTooltipBackground(ctx, sprites, x, y, box, rarity) {
+    if (sprites && sprites.bg) {
+      drawTooltipSprite(ctx, sprites.bg, x, y, box.width, box.height);
+    } else {
+      ctx.fillStyle = 'rgba(16,0,16,0.94)';
+      ctx.fillRect(x + 6, y + 6, box.width - 12, box.height - 12);
+    }
+    if (sprites && sprites.frame) {
+      drawTooltipSprite(ctx, sprites.frame, x, y, box.width, box.height);
+    } else {
+      ctx.strokeStyle = rarityBorder(rarity);
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 6.5, y + 6.5, box.width - 13, box.height - 13);
+    }
   }
 
   // 把 CETooltip 的行序列解析成字形项; 每行独立 parseText 并带初始样式
@@ -3280,42 +3404,12 @@
       var wNeed = rows[i].width + (i === 0 ? iconW : 0);
       if (wNeed > contentW) contentW = wNeed;
     }
-    var innerW = contentW + TOOLTIP_PAD * 2;
-    // 原版高度: 第 0 行 10+2, 其余每行 10; 行内 \n/<br> 的每个视觉行也各占 10
-    // (parseText 的 lines = 视觉行数); 只有 1 个组件 (且单视觉行) 时整体 -2
-    var visLines = 0;
-    for (var vl = 0; vl < rows.length; vl++) visLines += Math.max(1, rows[vl].lines || 1);
-    var innerH = visLines * TOOLTIP_LINE + (rows.length > 1 ? 2 : -2) + TOOLTIP_PAD * 2;
-    var boxW = innerW + TOOLTIP_MARGIN * 2;
-    var boxH = innerH + TOOLTIP_MARGIN * 2;
-
+    var visLines = rows.reduce(function (count, row) { return count + Math.max(1, row.lines); }, 0);
+    var box = tooltipBox(contentW, visLines);
     var scale = scaleOverride != null ? scaleOverride : normScale(scene.scale);
-    var surf = makeSurface(Math.max(40, boxW), Math.max(20, boxH), scale);
-
-    // ---- 背景 ----
+    var surf = makeSurface(box.width, box.height, scale);
     var sprites = await loadTooltipSprites(scene.tooltipStyle || scene.tooltip_style);
-    var drawn = false;
-    if (sprites && sprites.bg) {
-      var s = sprites.bg;
-      drawNineSlice(surf.ctx, s.img, s.sw, s.sh,
-        TOOLTIP_MARGIN - TOOLTIP_PAD, TOOLTIP_MARGIN - TOOLTIP_PAD,
-        surf.w - (TOOLTIP_MARGIN - TOOLTIP_PAD) * 2, surf.h - (TOOLTIP_MARGIN - TOOLTIP_PAD) * 2,
-        s.border, s.stretchInner);
-      drawn = true;
-    }
-    if (!drawn) {
-      // 回退: 旧版实心底色 (#100010) + 1px 边框
-      // 注意原版 1.21.4 的边框来自贴图而非稀有度色, 这里仅作为无贴图时的近似
-      surf.ctx.fillStyle = 'rgba(16,0,16,0.94)';
-      surf.ctx.fillRect(0, 0, surf.w, surf.h);
-      surf.ctx.strokeStyle = rarityBorder(scene.rarity);
-      surf.ctx.lineWidth = 1;
-      surf.ctx.strokeRect(0.5, 0.5, surf.w - 1, surf.h - 1);
-    }
-    if (sprites && sprites.frame) {
-      var f = sprites.frame;
-      drawNineSlice(surf.ctx, f.img, f.sw, f.sh, 0, 0, surf.w, surf.h, f.border, f.stretchInner);
-    }
+    drawTooltipBackground(surf.ctx, sprites, 0, 0, box, scene.rarity);
 
     if (showItem) {
       await drawItem(surf.ctx, scene.item || scene.itemId, TOOLTIP_MARGIN + TOOLTIP_PAD, TOOLTIP_MARGIN + TOOLTIP_PAD, itemSize);
@@ -6075,11 +6169,11 @@
     // 后台预加载；等待完成时调用 preloadImages()
     preloadImages().then(function (imgs) { registerImageGlyphs(imgs); }).catch(function () {});
   }
-  async function preloadImages(map) {
+  async function preloadImages(map, reload) {
     var imgs = map || _projectData.images || {};
     var ids = Object.keys(imgs);
     for (var i = 0; i < ids.length; i++) {
-      await preloadImageEntry(ids[i], imgs[ids[i]], imgs);
+      await preloadImageEntry(ids[i], imgs[ids[i]], reload);
     }
     registerImageGlyphs(imgs);
     return imgs;
@@ -6165,7 +6259,9 @@
     _tooltipInternals: {
       buildTooltipSurface: buildTooltipSurface,
       loadTooltipSprites: loadTooltipSprites,
-      drawNineSlice: drawNineSlice,
+      drawTooltipBackground: drawTooltipBackground,
+      tooltipBox: tooltipBox,
+      color: tipColorToRgb,
       tooltipLineItems: tooltipLineItems,
       PAD: TOOLTIP_PAD,
       MARGIN: TOOLTIP_MARGIN,
@@ -6236,6 +6332,8 @@
       LINE_HEIGHT: LINE_HEIGHT,
       parseColor: parseColor,
       drawItems: drawItems,
+      itemAdvance: itemAdvance,
+      lineMetricsOf: lineMetricsOf,
       glyphFor: glyphFor,
       systemGlyph: systemGlyph,
       tintedGlyph: tintedGlyph,

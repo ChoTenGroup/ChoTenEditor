@@ -41,6 +41,9 @@ try {
     // CraftEngine 工程根回溯
     ce: {
       resolveProjectRoot: (filePath) => ipcRenderer.invoke('ce:resolveProjectRoot', filePath),
+      loreImages: (filePath, lang) => ipcRenderer.invoke('ce:loreImages', filePath, lang),
+      saveLoreVariants: (payload) => ipcRenderer.invoke('ce:saveLoreVariants', payload),
+      finishLoreSave: (id, applied) => ipcRenderer.invoke('ce:finishLoreSave', id, applied),
     },
 
     // Minecraft 资源索引 (补全 / 预览)
@@ -56,7 +59,8 @@ try {
     // MC 场景预览独立窗口
     preview: {
       openWindow: (payload) => ipcRenderer.invoke('preview:openWindow', payload),
-      updateWindow: (payload) => ipcRenderer.invoke('preview:updateWindow', payload),
+      updateWindow: (payload, matchEntry) => ipcRenderer.invoke('preview:updateWindow', payload, matchEntry),
+      editLore: (request) => ipcRenderer.invoke('preview:editLore', request),
       getPayload: () => ipcRenderer.invoke('preview:getPayload'),
       closeWindow: () => ipcRenderer.invoke('preview:closeWindow'),
       isWindowOpen: () => ipcRenderer.invoke('preview:isWindowOpen'),

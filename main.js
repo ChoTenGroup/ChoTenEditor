@@ -6,6 +6,7 @@ const https = require('https');
 const http = require('http');
 const { StringDecoder } = require('string_decoder');
 const ceProject = require('./ce-project.js');
+const ceLoreResources = require('./ce-lore-resources.js');
 const mcAssets = require('./mc-assets.js');
 const appVersion = require('./package.json').version;
 
@@ -401,6 +402,10 @@ ipcMain.handle('ce:resolveProjectRoot', async (event, filePath) => {
     return { found: false, error: error.message };
   }
 });
+ipcMain.handle('ce:loreImages', (_, file, lang) => ceLoreResources.readCatalog(file, lang));
+const loreSaver = ceLoreResources.createVariantSaver();
+ipcMain.handle('ce:saveLoreVariants', (event, payload) => loreSaver.save(event.sender, payload));
+ipcMain.handle('ce:finishLoreSave', (event, id, applied) => loreSaver.finish(event.sender, id, applied));
 
 // ============ Minecraft 资源索引 (补全 / 预览 数据源) ============
 ipcMain.handle('mc:scanAssets', async (event, root) => {
@@ -635,7 +640,16 @@ ipcMain.handle('preview:openWindow', (event, payload) => {
   return { ok: true };
 });
 
-ipcMain.handle('preview:updateWindow', (event, payload) => {
+function samePreviewEntry(a, b) {
+  return a && b && a.loreEntryId === b.loreEntryId && a.file === b.file &&
+    a.section === b.section && a.entryKey === b.entryKey;
+}
+
+ipcMain.handle('preview:updateWindow', (event, payload, matchEntry) => {
+  if (matchEntry) {
+    if (!samePreviewEntry(previewPayload, payload)) return { ok: false };
+    payload = { ...payload, scene: previewPayload.scene };
+  }
   previewPayload = payload || null;
   sendToPreviewWindow('preview:update', previewPayload);
   return { ok: true };
@@ -650,11 +664,15 @@ ipcMain.handle('preview:closeWindow', () => {
 
 ipcMain.handle('preview:isWindowOpen', () => !!(previewWindow && !previewWindow.isDestroyed()));
 
-// 独立预览窗口 → 主窗口的交互回传 (切换场景/条目等)
-ipcMain.on('preview:fromWindow', (event, msg) => {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    try { mainWindow.webContents.send('preview:fromWindow', msg || {}); } catch (e) {}
-  }
+// Lore 按主窗口当前编辑的配置写回，独立窗口只发送编辑请求。
+ipcMain.handle('preview:editLore', (event, request) => {
+  if (!previewWindow || previewWindow.isDestroyed() || event.sender !== previewWindow.webContents ||
+      !mainWindow || mainWindow.isDestroyed() || !request || request.loreEntryId == null ||
+      !samePreviewEntry(previewPayload, request)) return { ok: false };
+  mainWindow.webContents.send('preview:fromWindow', { action: 'editLore', request });
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
+  return { ok: true };
 });
 
 // 仅允许 http/https/mailto 链接交给系统打开, 防 file:// 等协议被渲染进程滥用
