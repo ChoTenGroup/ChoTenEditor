@@ -3187,6 +3187,11 @@ body {
 }
 
 /* 可调透明度的 CraftEngine 可视化编辑区面板 */
+.editor-area:has(.visual-editor.active .ce-container),
+.visual-editor.active:has(.ce-container) {
+  /* 清除通用编辑区的双层暗色底，否则面板调到 0% 仍会被父级背景遮住壁纸。 */
+  background-color: transparent;
+}
 .ce-container > .ce-header,
 .ce-container .ce-sections,
 .ce-container .ce-entry-list {
