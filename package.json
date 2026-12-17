@@ -8,6 +8,9 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "tauri:dev": "cargo tauri dev",
+    "tauri:build": "cargo tauri build",
+    "tauri:check": "cargo check --manifest-path src-tauri/Cargo.toml",
     "test:lore": "node scripts/test-ce-lore.js && electron scripts/test-ce-lore-ui.js",
     "pack": "electron-builder --dir",
     "dist": "electron-builder && node -e \"const fs=require('fs');try{fs.rmSync('release/win-unpacked',{recursive:true,force:true});fs.unlinkSync('release/builder-debug.yml');}catch(e){}console.log('Done')\"",
@@ -84,6 +87,7 @@
     }
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
     "electron": "^41.0.2",
     "electron-builder": "^26.8.1",
     "rcedit": "^5.0.1"
