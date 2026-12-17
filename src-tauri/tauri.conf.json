@@ -31,6 +31,10 @@
     "active": true,
     "targets": "all",
     "icon": ["../icon.ico", "../icon.png"],
+    "resources": {
+      "../background/": "background/",
+      "../prompts/": "prompts/"
+    },
     "windows": {
       "nsis": {
         "installMode": "currentUser"

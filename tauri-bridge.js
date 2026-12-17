@@ -50,18 +50,18 @@
     confirmClose: () => call('window_close'),
 
     ce: {
-      resolveProjectRoot: () => Promise.resolve({ found: false }),
+      resolveProjectRoot: (filePath) => call('resolve_project_root', { filePath }),
       loreImages: () => Promise.resolve({ success: false, error: 'Tauri migration pending' }),
       saveLoreVariants: () => Promise.resolve({ success: false, error: 'Tauri migration pending' }),
       finishLoreSave: () => Promise.resolve({ success: false, error: 'Tauri migration pending' })
     },
     mc: {
-      scanAssets: () => Promise.resolve({ ok: false, error: 'Tauri migration pending' }),
-      scanNamespace: () => Promise.resolve({ ok: false, error: 'Tauri migration pending' }),
-      readSoundEvents: () => Promise.resolve({ ok: false, error: 'Tauri migration pending' }),
-      readBinary: (filePath) => fsCall('read_file', { path: filePath }),
+      scanAssets: (root) => call('scan_assets', { root }),
+      scanNamespace: (nsDir, namespace) => call('scan_namespace', { nsDir, namespace }),
+      readSoundEvents: (nsDir, langName) => call('read_sound_events', { nsDir, langName }),
+      readBinary: (filePath) => fsCall('read_binary', { path: filePath }),
       readText: (filePath) => fsCall('read_file', { path: filePath }),
-      detectRoots: () => Promise.resolve({ ok: true, roots: [] })
+      detectRoots: () => call('detect_asset_roots')
     },
     preview: {
       openWindow: () => Promise.resolve(false),
@@ -93,10 +93,10 @@
       requestEditingList: () => Promise.resolve([]), onEvent: () => {}, removeEventListeners: () => {}
     },
     ai: {
-      getUserDataPath: () => call('app_path'),
-      loadPrompts: () => Promise.resolve({ success: false, prompts: [] }),
-      saveUserPrompt: () => Promise.resolve({ success: false }),
-      deleteUserPrompt: () => Promise.resolve({ success: false }),
+      getUserDataPath: () => call('user_data_path'),
+      loadPrompts: () => fsCall('load_prompts'),
+      saveUserPrompt: (name, content) => fsCall('save_user_prompt', { name, content }),
+      deleteUserPrompt: (name) => fsCall('delete_user_prompt', { name }),
       chat: () => Promise.reject(new Error('AI bridge is not migrated to Tauri yet')),
       onChunk: () => {}, onDone: () => {}, onError: () => {}, removeListeners: () => {}
     }

@@ -9,7 +9,7 @@ const skipFiles = new Set([
   'main.js', 'preload.js', 'package.json', 'package-lock.json',
   'test.log', 'electron.exe'
 ]);
-const skipPrefixes = ['_ce_', '_verify', '_t_', '_msg', '_rel', 'debug_'];
+const skipPrefixes = ['_ce_', '_verify', '_t_', '_msg', '_rel', '_ent_', '_rt', '_rte', '_check', 'debug_'];
 const assetDirs = ['background', 'desc', 'images', 'locales', 'prompts', 'sound', 'twemoji'];
 const dependencyDirs = ['codemirror', 'js-yaml', 'minimessage-js', 'prismjs'];
 
@@ -19,6 +19,7 @@ fs.mkdirSync(out, { recursive: true });
 for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
   if (!entry.isFile()) continue;
   if (skipFiles.has(entry.name) || skipPrefixes.some((prefix) => entry.name.startsWith(prefix))) continue;
+  if (!['.html', '.js', '.css', '.png', '.ico'].includes(path.extname(entry.name).toLowerCase())) continue;
   const target = path.join(out, entry.name);
   if (/\.html?$/i.test(entry.name)) {
     const source = fs.readFileSync(path.join(root, entry.name), 'utf8');
