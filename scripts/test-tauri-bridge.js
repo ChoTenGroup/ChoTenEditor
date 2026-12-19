@@ -39,9 +39,18 @@ const tauri = {
         this.options = options;
         childWindows.set(label, this);
       }
-      setFocus() {}
+      async once(event, callback) {
+        const fail = this.constructor.fail;
+        if (event === (fail ? 'tauri://error' : 'tauri://created')) {
+          if (fail) childWindows.delete(this.label);
+          callback({ payload: fail });
+        }
+      }
+      async isMinimized() { return !!this.minimized; }
+      async unminimize() { this.minimized = false; }
+      async setFocus() { this.focused = true; }
       close() { childWindows.delete(this.label); }
-      static getByLabel(label) { return childWindows.get(label); }
+      static async getByLabel(label) { return childWindows.get(label); }
     }
   }
 };
@@ -66,6 +75,18 @@ const bridge = fs.readFileSync(require.resolve('../tauri-bridge.js'), 'utf8');
   assert.equal(childWindows.get('preview').options.url, 'ce-preview-window.html');
   assert.equal(await api.checks.open({ files: [] }), true);
   assert.equal(childWindows.get('checks').options.url, 'checks.html');
+  const checks = childWindows.get('checks');
+  checks.minimized = true;
+  await api.checks.open({ files: [] });
+  assert.equal(checks.minimized, false);
+  assert.equal(checks.focused, true);
+  assert.equal(childWindows.get('checks'), checks);
+  checks.close();
+  tauri.webviewWindow.WebviewWindow.fail = 'creation failed';
+  await assert.rejects(api.checks.open({}), /creation failed/);
+  assert.equal(await api.preview.isWindowOpen(), true);
+  await api.preview.closeWindow();
+  assert.equal(await api.preview.isWindowOpen(), false);
   console.log('Tauri bridge checks passed.');
 })().catch((error) => {
   console.error(error);

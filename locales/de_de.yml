@@ -113,12 +113,12 @@ menu:
   debug: Debug
   settings: Einstellungen
   help: Hilfe
-  newFile: 📄 Neue Datei
-  newFolder: 📁 Neuer Ordner
-  openFile: 📂 Datei öffnen…
-  openProject: 📁 Projekt öffnen…
-  recent: 🕘 Zuletzt verwendet
-  save: 💾 Speichern
+  newFile: Neue Datei
+  newFolder: Neuer Ordner
+  openFile: Datei öffnen…
+  openProject: Projekt öffnen…
+  recent: Zuletzt verwendet
+  save: Speichern
   closeTab: Tab schließen
   closeAllTabs: Alle Tabs schließen
   undo: Rückgängig

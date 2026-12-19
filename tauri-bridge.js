@@ -34,13 +34,23 @@
         listeners.set(key, unlisten);
       });
   }
-  function openChild(label, title, url, width, height, minWidth, minHeight) {
-    if (!windows || !windows.WebviewWindow) return null;
-    const existing = windows.WebviewWindow.getByLabel(label);
-    if (existing) { existing.setFocus(); return existing; }
-    return new windows.WebviewWindow(label, {
+  async function findChild(label) {
+    return windows && windows.WebviewWindow ? windows.WebviewWindow.getByLabel(label) : null;
+  }
+  async function openChild(label, title, url, width, height, minWidth, minHeight) {
+    const existing = await findChild(label);
+    if (existing) {
+      if (await existing.isMinimized()) await existing.unminimize();
+      await existing.setFocus();
+      return true;
+    }
+    const child = new windows.WebviewWindow(label, {
       url: url, title: title, width: width, height: height,
       minWidth: minWidth, minHeight: minHeight, decorations: true, resizable: true
+    });
+    return new Promise((resolve, reject) => {
+      child.once('tauri://created', () => resolve(true));
+      child.once('tauri://error', event => reject(new Error(String(event.payload))));
     });
   }
   let previewPayload = null;
@@ -68,7 +78,7 @@
     showItemInFolder: (filePath) => fsCall('show_item_in_folder', { path: filePath }),
     getAppPath: () => call('app_path'),
     listFonts: () => fsCall('list_fonts'),
-    appVersion: '1.4.0',
+    appVersion: '1.4.1',
 
     minimize: () => call('window_minimize'),
     maximize: () => call('window_maximize'),
@@ -105,7 +115,7 @@
       openWindow: async (payload) => {
         if (payload) previewPayload = payload;
         await call('set_preview_payload', { payload: previewPayload });
-        return !!openChild('preview', 'MC Preview — ChoTenEditor', 'ce-preview-window.html', 880, 700, 420, 320);
+        return openChild('preview', 'MC Preview — ChoTenEditor', 'ce-preview-window.html', 880, 700, 420, 320);
       },
       updateWindow: async (payload, matchEntry) => {
         if (matchEntry) {
@@ -119,11 +129,11 @@
       },
       editLore: (request) => call('preview_edit_lore', { request }),
       getPayload: () => call('get_preview_payload'),
-      closeWindow: () => {
-        const child = windows && windows.WebviewWindow && windows.WebviewWindow.getByLabel('preview');
+      closeWindow: async () => {
+        const child = await findChild('preview');
         return child ? child.close() : Promise.resolve({ ok: true });
       },
-      isWindowOpen: () => Promise.resolve(!!(windows && windows.WebviewWindow && windows.WebviewWindow.getByLabel('preview'))),
+      isWindowOpen: async () => !!(await findChild('preview')),
       onFromWindow: (callback) => subscribe('preview:fromWindow', 'preview:fromWindow', callback),
       onClosed: (callback) => subscribe('preview:closed', 'preview:closed', callback),
       onUpdate: (callback) => subscribe('preview:update', 'preview:update', callback)
@@ -132,7 +142,7 @@
       open: async (payload) => {
         checksPayload = payload || null;
         await call('set_checks_payload', { payload: checksPayload });
-        return !!openChild('checks', 'Checks — ChoTenEditor', 'checks.html', 1100, 780, 720, 420);
+        return openChild('checks', 'Checks — ChoTenEditor', 'checks.html', 1100, 780, 720, 420);
       },
       update: async (payload) => {
         checksPayload = payload || null;

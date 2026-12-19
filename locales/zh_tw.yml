@@ -113,12 +113,12 @@ menu:
   debug: 除錯
   settings: 設定
   help: 說明
-  newFile: 📄 新增檔案
-  newFolder: 📁 新增資料夾
-  openFile: 📂 開啟檔案…
-  openProject: 📁 開啟專案…
-  recent: 🕘 最近開啟
-  save: 💾 儲存
+  newFile: 新增檔案
+  newFolder: 新增資料夾
+  openFile: 開啟檔案…
+  openProject: 開啟專案…
+  recent: 最近開啟
+  save: 儲存
   closeTab: 關閉目前分頁
   closeAllTabs: 關閉全部分頁
   undo: 復原

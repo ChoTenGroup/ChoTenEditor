@@ -113,12 +113,12 @@ menu:
   debug: Отладка
   settings: Настройки
   help: Справка
-  newFile: 📄 Новый файл
-  newFolder: 📁 Новая папка
-  openFile: 📂 Открыть файл…
-  openProject: 📁 Открыть проект…
-  recent: 🕘 Недавние
-  save: 💾 Сохранить
+  newFile: Новый файл
+  newFolder: Новая папка
+  openFile: Открыть файл…
+  openProject: Открыть проект…
+  recent: Недавние
+  save: Сохранить
   closeTab: Закрыть вкладку
   closeAllTabs: Закрыть все вкладки
   undo: Отменить

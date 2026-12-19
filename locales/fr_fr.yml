@@ -113,12 +113,12 @@ menu:
   debug: Débogage
   settings: Paramètres
   help: Aide
-  newFile: 📄 Nouveau fichier
-  newFolder: 📁 Nouveau dossier
-  openFile: 📂 Ouvrir un fichier…
-  openProject: 📁 Ouvrir un projet…
-  recent: 🕘 Récents
-  save: 💾 Enregistrer
+  newFile: Nouveau fichier
+  newFolder: Nouveau dossier
+  openFile: Ouvrir un fichier…
+  openProject: Ouvrir un projet…
+  recent: Récents
+  save: Enregistrer
   closeTab: Fermer l'onglet
   closeAllTabs: Fermer tous les onglets
   undo: Annuler

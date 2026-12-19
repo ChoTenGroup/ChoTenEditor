@@ -4025,7 +4025,13 @@ async function openChecksDebug() {
   _checksBusy = true;
   const root = currentProjectPath || (currentFile ? checksDirOf(currentFile) : null);
   // 先开窗 (带扫描中状态), 扫描完成后再推送结果
-  try { await api.open({ phase: 'scanning', root: root, at: Date.now() }); } catch (e) {}
+  try {
+    await api.open({ phase: 'scanning', root: root, at: Date.now() });
+  } catch (e) {
+    _checksBusy = false;
+    showErrorDialog(I18N.t('checks.title'), String(e.message || e));
+    return;
+  }
   try {
     const data = await collectProjectIssues(function (p) {
       try { api.update({ phase: 'scanning', root: root, progress: p, at: Date.now() }); } catch (e) {}

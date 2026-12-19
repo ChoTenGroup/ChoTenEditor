@@ -113,12 +113,12 @@ menu:
   debug: Depuración
   settings: Ajustes
   help: Ayuda
-  newFile: 📄 Nuevo archivo
-  newFolder: 📁 Nueva carpeta
-  openFile: 📂 Abrir archivo…
-  openProject: 📁 Abrir proyecto…
-  recent: 🕘 Reciente
-  save: 💾 Guardar
+  newFile: Nuevo archivo
+  newFolder: Nueva carpeta
+  openFile: Abrir archivo…
+  openProject: Abrir proyecto…
+  recent: Reciente
+  save: Guardar
   closeTab: Cerrar pestaña
   closeAllTabs: Cerrar todas las pestañas
   undo: Deshacer

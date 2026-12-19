@@ -78,7 +78,7 @@ jobs:
         run: |
           mkdir -p artifacts
           find src-tauri/target -type f -path '*/release/bundle/*' \
-            \( -name '*-setup.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.dmg' -o -name '*.app.tar.gz' \) \
+            \( -name '*-setup.exe' -o -name '*.msi' -o -name 'ChotenEditor_*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.dmg' -o -name '*.app.tar.gz' \) \
             -exec cp {} artifacts/ \;
           ls -lh artifacts
 

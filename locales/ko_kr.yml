@@ -113,12 +113,12 @@ menu:
   debug: 디버그
   settings: 설정
   help: 도움말
-  newFile: 📄 새 파일
-  newFolder: 📁 새 폴더
-  openFile: 📂 파일 열기…
-  openProject: 📁 프로젝트 열기…
-  recent: 🕘 최근 항목
-  save: 💾 저장
+  newFile: 새 파일
+  newFolder: 새 폴더
+  openFile: 파일 열기…
+  openProject: 프로젝트 열기…
+  recent: 최근 항목
+  save: 저장
   closeTab: 탭 닫기
   closeAllTabs: 모든 탭 닫기
   undo: 실행 취소

@@ -113,12 +113,12 @@ menu:
   debug: 调试
   settings: 设置
   help: 帮助
-  newFile: 📄 新建文件
-  newFolder: 📁 新建文件夹
-  openFile: 📂 打开文件…
-  openProject: 📁 打开项目…
-  recent: 🕘 最近打开
-  save: 💾 保存
+  newFile: 新建文件
+  newFolder: 新建文件夹
+  openFile: 打开文件…
+  openProject: 打开项目…
+  recent: 最近打开
+  save: 保存
   closeTab: 关闭当前标签
   closeAllTabs: 关闭全部标签
   undo: 撤销

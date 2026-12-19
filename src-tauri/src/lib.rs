@@ -1,5 +1,3 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
 use base64::Engine;
 use futures_util::StreamExt;
 use serde::Serialize;
@@ -3098,12 +3096,15 @@ fn list_fonts() -> FsResult<serde_json::Value> {
     {
         // Registry entries contain the font family names that the font picker
         // needs; file names are only used when PowerShell is unavailable.
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x08000000;
         let script = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8\n"
             .to_string()
             + "$ErrorActionPreference = 'SilentlyContinue'\n"
             + "$key = 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Fonts'\n"
             + "(Get-ItemProperty -Path $key).PSObject.Properties | ForEach-Object { Write-Output $_.Name }";
         if let Ok(output) = std::process::Command::new("powershell.exe")
+            .creation_flags(CREATE_NO_WINDOW)
             .args(["-NoProfile", "-NonInteractive", "-Command", &script])
             .output()
         {
