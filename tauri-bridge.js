@@ -78,7 +78,7 @@
     showItemInFolder: (filePath) => fsCall('show_item_in_folder', { path: filePath }),
     getAppPath: () => call('app_path'),
     listFonts: () => fsCall('list_fonts'),
-    appVersion: '1.4.1',
+    appVersion: '1.4.2',
 
     minimize: () => call('window_minimize'),
     maximize: () => call('window_maximize'),

@@ -498,6 +498,14 @@
 
     // 文本类: 只有「键值映射」才提示 (CE 很多文本字段也接受字符串列表, 不报)
     if (isPlainObject(v)) {
+      // 版本条件选择的是字段值，逐个检查分支，混有普通键的对象仍需报警。
+      var branches = Object.keys(v);
+      if (branches.length && branches.every(isVersionKey)) {
+        branches.forEach(function (branch) {
+          checkField(fld, v[branch], path, emit, ctx, depth + 1);
+        });
+        return;
+      }
       emit(SEV.WEAK_WARN, 'expectScalar', t('diagnostics.expectScalar',
         '“{label}”在编辑器 schema 中是文本，当前为 {actual}', { label: label, actual: shapeName(v) }), ctx);
       return;
@@ -1055,7 +1063,8 @@
         if (schema && schema.wholeList) {
           checkField({ type: 'listOf', itemType: schema.wholeList, allowSingle: schema.allowSingle }, entry.data, '__whole__', emit, ectx, 0);
         } else if (!isPlainObject(entry.data)) {
-          if (typeof entry.data !== 'string') {
+          // 模板可展开为任意 YAML 值。条目 ID 已在上面独立校验。
+          if (sec.base !== 'templates' && typeof entry.data !== 'string') {
             emit(SEV.WARN, 'entryNotMap', t('diagnostics.entryNotMap',
               '条目内容不是键值映射，CraftEngine 需要一个配置对象'), ectx);
           }
@@ -1137,7 +1146,6 @@
       out.push(make(SEV.ERROR, 'yamlTab', t('diagnostics.yamlTab',
         'YAML 不允许使用 Tab 缩进，请改用空格'), { file: filePath, line: ln }));
     }
-    var dupIndent = /^( *)([A-Za-z0-9_.:-]+):/gm;
     return out;
   }
 
@@ -1151,27 +1159,24 @@
   function lineOf(content, key, subKey) {
     if (typeof content !== 'string' || !key) return 0;
     var lines = content.split('\n');
-    var keyRe = new RegExp('^\\s*("?\\.?' + escapeRe(String(key).replace(/^.*\//, '')) + '"?\\s*:)');
+    // 保留完整 namespace:path/id。块映射的分隔冒号后必须是空白或行尾。
+    function keyPattern(name) {
+      return new RegExp("^\\s*(?:-\\s+)?([\"']?)" + escapeRe(name) + "\\1\\s*:(?=\\s|$)");
+    }
+    var keyRe = keyPattern(key);
     var start = -1;
     for (var i = 0; i < lines.length; i++) {
       if (keyRe.test(lines[i])) { start = i; break; }
     }
-    if (start === -1) {
-      // 退化为包含匹配 (条目 ID 可能带引号)
-      for (var j = 0; j < lines.length; j++) {
-        if (lines[j].indexOf(key) !== -1) { start = j; break; }
-      }
-    }
     if (start === -1) return 0;
     if (!subKey) return start + 1;
     var leaf = String(subKey).split('.').pop();
-    if (leaf === String(subKey)) {
-      // 整个 path 可能是带点的键
-    }
-    var subRe = new RegExp('^\\s*"?\\.?' + escapeRe(leaf) + '"?\\s*:');
+    var subRe = keyPattern(leaf);
+    var indent = lines[start].search(/\S/);
     for (var m = start + 1; m < lines.length; m++) {
       var s = lines[m];
-      if (/^\S/.test(s) && m > start + 1 && !/^\s/.test(s)) break; // 新顶层键, 停止
+      if (/^\s*(?:#|$)/.test(s)) continue;
+      if (s.search(/\S/) <= indent) break;
       if (subRe.test(s)) return m + 1;
     }
     return start + 1;

@@ -1,6 +1,6 @@
 [package]
 name = "choten-editor"
-version = "1.4.1"
+version = "1.4.2"
 description = "ChoTenChan's plugin editor"
 authors = ["AkaCandyKAngel"]
 edition = "2021"

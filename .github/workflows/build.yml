@@ -63,6 +63,7 @@ jobs:
         run: |
           npm run test:tauri-bridge
           npm run test:lore
+          npm run test:diagnostics
 
       - name: Build Tauri app
         shell: bash

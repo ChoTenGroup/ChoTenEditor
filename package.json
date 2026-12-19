@@ -1,6 +1,6 @@
 {
   "name": "choteneditor",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "description": "ChoTenChan's plugin editor",
   "license": "MIT",
   "author": "AkaCandyKAngel",
@@ -12,6 +12,7 @@
     "build": "tauri build",
     "tauri:build": "tauri build",
     "tauri:check": "cargo check --manifest-path src-tauri/Cargo.toml",
+    "test:diagnostics": "node scripts/test-ce-diagnostics.js",
     "test:lore": "node scripts/test-ce-lore.js",
     "test:locales": "node scripts/validate-locales.js",
     "test:tauri-bridge": "node scripts/test-tauri-bridge.js",
