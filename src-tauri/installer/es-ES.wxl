@@ -1,0 +1,6 @@
+<WixLocalization Culture="es-es" xmlns="http://schemas.microsoft.com/wix/2006/localization">
+  <String Id="LaunchApp">Iniciar ChoTenEditor</String>
+  <String Id="DowngradeErrorMessage">Ya hay una versión más reciente de ChoTenEditor instalada.</String>
+  <String Id="InstallAppFeature">Instala ChoTenEditor.</String>
+  <String Id="PathEnvVarFeature">Añade la carpeta de instalación de ChoTenEditor a la variable de sistema PATH.</String>
+</WixLocalization>

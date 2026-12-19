@@ -103,13 +103,13 @@
     } catch (e) { /* ignore */ }
 
     els.close.addEventListener('click', function () {
-      if (root.electronAPI && root.electronAPI.preview) root.electronAPI.preview.closeWindow();
+      if (root.tauriAPI && root.tauriAPI.preview) root.tauriAPI.preview.closeWindow();
       else window.close();
     });
     els.refresh.addEventListener('click', function () {
       // 重新拉一次最新 payload 并重挂, 等价于面板的 ⟳ (也会重扫资源)
-      if (root.electronAPI && root.electronAPI.preview) {
-        root.electronAPI.preview.getPayload().then(function (p) {
+      if (root.tauriAPI && root.tauriAPI.preview) {
+        root.tauriAPI.preview.getPayload().then(function (p) {
           if (p) { mounted = false; root.CEPreviewPanel.unmount(); applyPayload(p); }
         });
       } else {
@@ -118,16 +118,16 @@
     });
 
     // 主进程推来的内容
-    if (root.electronAPI && root.electronAPI.preview) {
+    if (root.tauriAPI && root.tauriAPI.preview) {
       // 页面就绪后主动拉一次 (可能早于主进程的 did-finish-load 推送)
       try {
-        var p = await root.electronAPI.preview.getPayload();
+        var p = await root.tauriAPI.preview.getPayload();
         if (p) applyPayload(p);
       } catch (e) { /* ignore */ }
       // 之后主进程的每次 preview:updateWindow 推送都要跟上 (自动切换预览/同步面板改动)
       // 注意 preload 里 preview.onUpdate 单订阅, 重复调用会先移除旧的
-      if (root.electronAPI.preview.onUpdate) {
-        root.electronAPI.preview.onUpdate(function (payload) {
+      if (root.tauriAPI.preview.onUpdate) {
+        root.tauriAPI.preview.onUpdate(function (payload) {
           if (payload) applyPayload(payload);
         });
       }
@@ -137,8 +137,8 @@
     document.addEventListener('keydown', function (e) {
       // 编辑预览草稿时保留承载编辑器的窗口。
       if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('.cw-lore, .cw-mini') &&
-          root.electronAPI && root.electronAPI.preview) {
-        root.electronAPI.preview.closeWindow();
+          root.tauriAPI && root.tauriAPI.preview) {
+        root.tauriAPI.preview.closeWindow();
       }
     });
 

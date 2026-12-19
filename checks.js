@@ -1,6 +1,6 @@
 /* ChoTenEditor — 配置检查 (Checks → Debug) 窗口渲染层
  *
- * 数据由主窗口扫描整个工程后经 IPC 推送 (electronAPI.checks):
+ * 数据由主窗口扫描整个工程后经 IPC 推送 (tauriAPI.checks):
  *   { phase: 'scanning' | 'ready' | 'error', root, files, issues[], assets, truncated, error }
  * issue: { severity: ERROR|WARN|WEAK_WARN|INFO, code, message, file, line, entry, path, key }
  *
@@ -224,7 +224,7 @@
 
   // ---------------- 交互 ----------------
   function bind() {
-    var api = window.electronAPI || {};
+    var api = window.tauriAPI || {};
 
     els.search.addEventListener('input', function () {
       state.query = this.value || '';
@@ -331,7 +331,7 @@
     pollTimer = setInterval(function () {
       if (pollLeft-- <= 0) { clearInterval(pollTimer); pollTimer = null; return; }
       if (!state.data || state.data.phase !== 'scanning') return;
-      var api = window.electronAPI || {};
+      var api = window.tauriAPI || {};
       if (!api.checks || !api.checks.getData) return;
       api.checks.getData().then(function (payload) {
         if (payload && payload.phase && payload.phase !== 'scanning') {
@@ -358,7 +358,7 @@
     var ready = (window.I18N && I18N.ready) ? I18N.ready : Promise.resolve();
     Promise.resolve(ready).then(function () {
       bind();
-      var api = window.electronAPI || {};
+      var api = window.tauriAPI || {};
       if (api.checks && api.checks.getData) {
         api.checks.getData().then(function (payload) {
           state.data = payload || { phase: 'ready', files: 0, issues: [] };
@@ -369,7 +369,7 @@
           render();
         });
       } else {
-        state.data = { phase: 'error', error: 'electronAPI.checks unavailable' };
+        state.data = { phase: 'error', error: 'tauriAPI.checks unavailable' };
         render();
       }
     });

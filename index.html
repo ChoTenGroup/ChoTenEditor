@@ -274,6 +274,9 @@
       100% { background-position: 0% 50%; }
     }
   </style>
+  <style>
+    .sr-marker-value{padding:10px 12px;border:1px solid var(--color-border);border-radius:6px;background:var(--color-bg-tertiary);font-size:12px;color:var(--color-text-secondary)}.sr-marker-value span{color:var(--color-success,#48bb78);font-weight:700}.sr-extra-fields{display:flex;flex-direction:column;gap:4px;margin:10px 0;padding:10px 12px;border:1px dashed var(--color-border);border-radius:6px;color:var(--color-text-secondary);font-size:11px}.sr-extra-fields code{font-family:Consolas,Monaco,monospace;font-size:10px;overflow-wrap:anywhere}.sr-actions-layout{display:grid;grid-template-columns:220px minmax(0,1fr);height:calc(100% - 48px);min-height:0}.sr-actions-nav{overflow:auto;padding:10px;border-right:1px solid var(--color-border);background:var(--color-bg-tertiary)}.sr-actions-detail{overflow:auto;padding:14px}.sr-action-trigger{width:100%;display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin:0 0 5px;padding:8px 9px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--color-text-primary);text-align:left;cursor:pointer}.sr-action-trigger:hover{background:var(--color-bg-hover)}.sr-action-trigger.active{background:var(--color-accent);color:#fff}.sr-action-trigger span{font-size:12px;font-weight:600}.sr-action-trigger small{font-size:10px;opacity:.75}.sr-action-trigger-add{display:flex;flex-direction:column;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid var(--color-border)}.sr-action-trigger-head{display:flex;align-items:flex-end;gap:10px;margin-bottom:12px}.sr-action-trigger-head .sr-field{flex:1;margin:0}.sr-action-step{margin:0 0 12px;padding:12px;border:1px solid var(--color-border);border-radius:7px;background:var(--color-bg-secondary)}.sr-action-step>header,.sr-action-field-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px}.sr-action-field{margin:10px 0;padding:9px;border:1px dashed var(--color-border);border-radius:6px}.sr-action-field-head{font-size:11px;color:var(--color-text-secondary)}.sr-action-script-row{display:flex;align-items:flex-start;gap:6px;margin:6px 0}.sr-action-script-row textarea{flex:1;min-height:58px}.sr-action-add-field{display:flex;align-items:center;gap:6px;margin-top:10px}.sr-action-add-field select{flex:1}.sr-action-preserved{display:block;margin-top:9px;color:var(--color-warning,#d69e2e);font-size:10px}.sr-action-unsupported{margin:0;color:var(--color-text-secondary);font-size:11px}.sr-actions-footer{display:flex;justify-content:flex-end;gap:8px;padding:9px 14px;border-top:1px solid var(--color-border);background:var(--color-bg-secondary)}
+  </style>
 </head>
 <body data-theme="dark">
   <div id="app">
@@ -287,7 +290,7 @@
     </div>
 
     <div class="title-bar" id="title-bar">
-      <div class="title-bar-drag">
+      <div class="title-bar-drag" data-tauri-drag-region>
         <span class="title-bar-icon"><img src="icon.png" style="height:16px;width:16px;vertical-align:middle;"></span>
         <span class="title-bar-text">Choten Editor</span>
       </div>
@@ -418,6 +421,7 @@
               <option value="conversation" data-i18n="editor.typeConversation">对话</option>
               <option value="quest" data-i18n="editor.typeQuest">任务</option>
               <option value="craftengine" data-i18n="editor.typeCraftEngine">CraftEngine</option>
+              <option value="sertraline" data-i18n="editor.typeSertraline">Sertraline</option>
             </select>
           </div>
         </div>
@@ -429,7 +433,7 @@
           <div id="visual-editor" class="visual-editor">
             <div class="empty-state">
               <h2 data-i18n="editor.visualEmptyTitle">可视化编辑</h2>
-              <p data-i18n="editor.visualEmptyHint">打开 .yml / .yaml 文件后可切换到可视化编辑</p>
+              <p data-i18n="editor.visualEmptyHint">打开可识别为 Sertraline 或其他受支持配置的 .yml / .yaml / .json / .toml / .tml / .conf 文件后可切换到可视化编辑</p>
             </div>
           </div>
         </div>
@@ -711,6 +715,7 @@
   <!-- 引入CodeMirror语法高亮编辑器 -->
   <script src="node_modules/codemirror/lib/codemirror.js"></script>
   <script src="node_modules/codemirror/mode/yaml/yaml.js"></script>
+  <script src="node_modules/codemirror/mode/toml/toml.js"></script>
   <script src="node_modules/codemirror/mode/javascript/javascript.js"></script>
   <script src="node_modules/codemirror/mode/xml/xml.js"></script>
   <script src="node_modules/codemirror/mode/css/css.js"></script>
@@ -722,13 +727,16 @@
   <script src="ce-mcassets.js"></script>
   <script src="ce-cekeys.js"></script>
   <script src="ce-diag.js"></script>
+  <script src="visual-editor-shell.js"></script>
   <script src="chemdah-interpreter.js"></script>
   <script src="craftengine-schemas.js"></script>
+  <script src="tooltip.js"></script>
   <script src="craftengine-interpreter.js"></script>
+  <script src="sertraline-schemas.js"></script>
+  <script src="sertraline-interpreter.js"></script>
   <script src="craftengine-hints.js"></script>
   <script src="kether-editor.js"></script>
   <script src="node_modules/minimessage-js/dist/minimessage.umd.js"></script>
-  <script src="tooltip.js"></script>
   <script src="window-manager.js"></script>
   <script src="minimessage-editor.js"></script>
   <script src="ce-unihex-data.js"></script>
@@ -825,12 +833,12 @@
     }, 1000);
   })();
 
-  document.getElementById('tb-minimize').addEventListener('click', function() { if (window.electronAPI) window.electronAPI.minimize(); });
-  document.getElementById('tb-maximize').addEventListener('click', function() { if (window.electronAPI) window.electronAPI.maximize(); });
+  document.getElementById('tb-minimize').addEventListener('click', function() { if (window.tauriAPI) window.tauriAPI.minimize(); });
+  document.getElementById('tb-maximize').addEventListener('click', function() { if (window.tauriAPI) window.tauriAPI.maximize(); });
   document.getElementById('tb-close').addEventListener('click', function() {
     // 关闭统一走主进程 → app:beforeClose → 渲染进程未保存确认 → confirmClose
     // (以前在这里自己弹确认框，任务栏 ✕/Alt+F4 却绕过它被静默拦截)
-    if (window.electronAPI) window.electronAPI.close();
+    if (window.tauriAPI) window.tauriAPI.close();
   });
 
   // 首次启动语言选择
@@ -901,7 +909,7 @@
 
   // 欢迎弹窗（首次启动时等语言选择完成后再显示, 避免两个 999999 遮罩叠加）
   (function showWelcome() {
-    var version = (window.electronAPI && window.electronAPI.appVersion) || '1.0.0';
+    var version = (window.tauriAPI && window.tauriAPI.appVersion) || '1.0.0';
     var overlay = document.getElementById('welcome-overlay');
     var versionEl = document.getElementById('welcome-version');
     if (!overlay) return;

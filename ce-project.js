@@ -1,4 +1,4 @@
-/* CraftEngine 工程根回溯模块（纯 Node，无 electron 依赖，可独立 require 测试）
+/* CraftEngine 工程根回溯模块（纯 Node，无桌面运行时依赖，可独立 require 测试）
  * 从配置文件路径向上回溯目录树：
  *   pack 根   = 最近的、形如 CE 资源包目录的祖先目录 —— 命中任一特征即可：
  *               a) 含 pack.yml（带 namespace: 字段）

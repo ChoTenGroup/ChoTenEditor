@@ -10,7 +10,7 @@
   function open(value, options, callback) {
     options = options || {};
     if (active) { active.win.el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); return active.win; }
-    var M = root.CELoreModel, P = root.CEPreview, tools = root.CETextTools, api = root.electronAPI;
+    var M = root.CELoreModel, P = root.CEPreview, tools = root.CETextTools, api = root.tauriAPI;
     if (!M || !P || !tools || !root.WindowManager) return null;
     var tooltip = options.tooltip && options.tooltip();
     var tooltipRenderer = P._tooltipInternals, tooltipSprites = null;
@@ -420,7 +420,7 @@
           status(t('saving', '正在创建字体配置…'));
           var response = await api.ce.saveLoreVariants({ file: options.file, requests: pending.map(function (node) {
             var plan = planFor(node);
-            return { key: node.key, imageId: node.imageId, row: node.row, col: node.col, dy: node.dy, height: plan.height, path: plan.path };
+            return { key: node.key, id: plan.id, imageId: node.imageId, row: node.row, col: node.col, dy: node.dy, height: plan.height, path: plan.path, definition: plan.definition };
           }) });
           if (!response || !response.success) throw new Error(response && response.error || t('saveFailed', '字体配置保存失败'));
           results = response.results; saveId = response.saveId;

@@ -1,5 +1,5 @@
 /* ChoTenEditor Minecraft 资源注册表（渲染进程）
- * 依赖: 无（使用 window.electronAPI.mc / .readdir，缺失时全部降级为空数据）
+ * 依赖: 无（使用 window.tauriAPI.mc / .readdir，缺失时全部降级为空数据）
  * 提供: CraftEngine 补全 (picker) 与预览 (preview) 所需的原版 + 工程资源索引。
  *
  * 数据来源:
@@ -65,7 +65,7 @@
     } catch (e) {}
     return fb;
   }
-  function api() { return root.electronAPI; }
+  function api() { return root.tauriAPI; }
   function mcApi() { var a = api(); return a && a.mc ? a.mc : null; }
   function readdir(p) {
     var a = api();

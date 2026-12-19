@@ -1018,7 +1018,7 @@
       file: ctx.file, section: ctx.section, entryKey: ctx.entryKey, loreEntryId: ctx.loreEntryId,
       line: line, lineText: line == null ? null : ctx.lore.lines[line]
     };
-    var api = root.electronAPI && root.electronAPI.preview;
+    var api = root.tauriAPI && root.tauriAPI.preview;
     if (root.__cePreviewStandalone && api && api.editLore) {
       api.editLore(request).then(function (result) {
         if (!result || !result.ok) loreUnavailable();
@@ -1852,7 +1852,7 @@
     };
   }
   function detach() {
-    var api = root.electronAPI && root.electronAPI.preview;
+    var api = root.tauriAPI && root.tauriAPI.preview;
     if (!api) return false;
     var p = payloadFor(ctx, state.scene);
     // 已经有独立窗口就先关掉再开, 保证内容和当前面板一致
@@ -1865,7 +1865,7 @@
     return true;
   }
   function isDetached() {
-    var api = root.electronAPI && root.electronAPI.preview;
+    var api = root.tauriAPI && root.tauriAPI.preview;
     if (!api) return false;
     try { return !!api.isWindowOpen(); } catch (e) { return false; }
   }
@@ -1875,13 +1875,13 @@
     // 独立窗口里的面板自己 render 时不要回推 (主进程会把旧 payload 再广播回来,
     // 迟到的回声会把窗口里刚收到的新条目覆盖回旧的)
     if (root.__cePreviewStandalone) return;
-    var api = root.electronAPI && root.electronAPI.preview;
+    var api = root.tauriAPI && root.tauriAPI.preview;
     if (!api) return;
     var p = payloadFor(forceCtx || ctx, forceCtx ? forceCtx.scene : state.scene);
     if (p) api.updateWindow(p).catch(function () {});
   }
   function updateMatchingDetached(c) {
-    var api = root.electronAPI && root.electronAPI.preview;
+    var api = root.tauriAPI && root.tauriAPI.preview;
     if (!root.__cePreviewStandalone && c && c.loreEntryId != null && api) {
       api.updateWindow(payloadFor(c), true).catch(function () {});
     }
@@ -1919,10 +1919,10 @@
       var w = _diskWatch;
       if (!w || w.busy) return;
       if (!win || win._closed) { stopDiskWatch(); return; }
-      if (!root.electronAPI || !root.electronAPI.readFile) return;
+      if (!root.tauriAPI || !root.tauriAPI.readFile) return;
       w.busy = true;
       try {
-        var res = await root.electronAPI.readFile(w.file);
+        var res = await root.tauriAPI.readFile(w.file);
         var text = res && res.success ? res.content : null;
         if (typeof text !== 'string') return;
         if (w.stamp === null) { w.stamp = text; return; }   // 首次只记基线

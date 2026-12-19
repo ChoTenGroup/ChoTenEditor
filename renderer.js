@@ -2,7 +2,7 @@
 // 渲染进程主逻辑
 // ============================================
 
-let _electronAPI = window.electronAPI || null;
+let _tauriAPI = window.tauriAPI || null;
 let codeMirrorEditor = null; // CodeMirror 实例
 
 // DOM 元素
@@ -161,9 +161,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   setTimeout(async () => {
 
-    // 检查 electronAPI
-    if (!window.electronAPI) {
-      console.error('[RENDERER] electronAPI 不可用!');
+    // 检查 tauriAPI
+    if (!window.tauriAPI) {
+      console.error('[RENDERER] tauriAPI 不可用!');
       showErrorDialog(
         I18N.t('dialog.apiInitFailed'),
         I18N.t('dialog.apiInitFailedMsg')
@@ -171,7 +171,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    _electronAPI = window.electronAPI;
+    _tauriAPI = window.tauriAPI;
     init();
   }, 300);
 });
@@ -314,9 +314,9 @@ function init() {
 
   // 标题栏显示版本号（便于区分旧版/新版）
   try {
-    if (window.electronAPI && window.electronAPI.appVersion) {
+    if (window.tauriAPI && window.tauriAPI.appVersion) {
       var tbt = document.querySelector('.title-bar-text');
-      if (tbt) tbt.textContent = 'Choten Editor v' + window.electronAPI.appVersion;
+      if (tbt) tbt.textContent = 'Choten Editor v' + window.tauriAPI.appVersion;
     }
   } catch (e) {}
 
@@ -329,11 +329,11 @@ function init() {
   try { initChecksBridge(); } catch (e) { console.error('[Checks] init failed:', e); }
 
   // 根据设置决定是否打开 DevTools
-  if (window.electronAPI && window.electronAPI.openDevTools) {
+  if (window.tauriAPI && window.tauriAPI.openDevTools) {
     try {
       var cfg = JSON.parse(localStorage.getItem('editorConfig') || '{}');
       if (cfg.devTools === true) {
-        window.electronAPI.openDevTools();
+        window.tauriAPI.openDevTools();
       }
     } catch (_) {}
   }
@@ -350,9 +350,9 @@ function init() {
 
   // 关闭窗口: 主进程拦下 close 后先问渲染进程, 这里跑未保存确认再放行。
   // (否则 beforeunload 会静默吃掉关闭请求 → 标题栏/任务栏 ✕ 全部无反应)
-  if (_electronAPI.onBeforeClose) {
+  if (_tauriAPI.onBeforeClose) {
     let closeConfirmPending = false;
-    _electronAPI.onBeforeClose(async function () {
+    _tauriAPI.onBeforeClose(async function () {
       if (closeConfirmPending) return; // 用户连点关闭: 只保留一个确认框
       closeConfirmPending = true;
       try {
@@ -369,8 +369,8 @@ function init() {
         closeConfirmPending = false;
       }
       window.__allowUnload = true;
-      if (_electronAPI.confirmClose) _electronAPI.confirmClose();
-      else if (_electronAPI.close) _electronAPI.close();
+      if (_tauriAPI.confirmClose) _tauriAPI.confirmClose();
+      else if (_tauriAPI.close) _tauriAPI.close();
     });
   }
 
@@ -439,7 +439,7 @@ function setupEventListeners() {
       e.preventDefault();
       playSound('click');
       // 检查是否可以对当前文件切换
-      if (currentFile && (currentFile.endsWith('.yml') || currentFile.endsWith('.yaml'))) {
+      if (currentFile && isStructuredEditorFile(currentFile)) {
         await switchEditorMode(!isVisualMode);
       }
     } else if (hit(_ceShortcuts.previewWindow)) {
@@ -465,10 +465,10 @@ function setupEventListeners() {
       if (mode === 'remote') {
         // 切换到远程：清空树并请求远程根列表
         renderTree(null, []);
-        if (window.electronAPI && window.electronAPI.remote) {
-          window.electronAPI.remote.getClientStatus().then(function(rs) {
+        if (window.tauriAPI && window.tauriAPI.remote) {
+          window.tauriAPI.remote.getClientStatus().then(function(rs) {
             if (rs && rs.connected) {
-              window.electronAPI.remote.requestFileList({ dirPath: _remoteDirPath || '/' });
+              window.tauriAPI.remote.requestFileList({ dirPath: _remoteDirPath || '/' });
             }
           }).catch(function() {});
         }
@@ -520,14 +520,14 @@ function setupEventListeners() {
       if (!(await UI.confirm({ message: I18N.t('confirm.deleteFile', { name: getFileName(path) }) }))) return;
       playSound('click');
       if (_fmMode === 'remote') {
-        if (window.electronAPI && window.electronAPI.remote) {
-          window.electronAPI.remote.requestFileDelete({ filePath: path });
+        if (window.tauriAPI && window.tauriAPI.remote) {
+          window.tauriAPI.remote.requestFileDelete({ filePath: path });
           setRemoteStatus('rm-client-status', I18N.t('rm.requestingDelete'));
         }
       } else {
         // 本地删除
         try {
-          await _electronAPI.deleteFile(path);
+          await _tauriAPI.deleteFile(path);
           refreshTree();
         } catch (e) {
           showErrorDialog(I18N.t('dialog.deleteFailed'), e.message);
@@ -672,11 +672,11 @@ function cmExecCommand(cmd) {
 
 // 文件 → 打开文件…: 对话框选择单个文件并打开
 async function openFileDialog() {
-  if (!_electronAPI || !_electronAPI.openFile) {
+  if (!_tauriAPI || !_tauriAPI.openFile) {
     showErrorDialog(I18N.t('dialog.apiError'), I18N.t('error.openDirectoryApi'));
     return;
   }
-  const result = await _electronAPI.openFile({
+  const result = await _tauriAPI.openFile({
     properties: ['openFile'],
     filters: [
       { name: 'YAML', extensions: ['yml', 'yaml'] },
@@ -700,8 +700,8 @@ async function closeAllTabs() {
 function showAbout() {
   let version = '1.0.0';
   try {
-    if (window.electronAPI && window.electronAPI.appVersion) {
-      version = window.electronAPI.appVersion;
+    if (window.tauriAPI && window.tauriAPI.appVersion) {
+      version = window.tauriAPI.appVersion;
     }
   } catch (e) {}
 
@@ -740,8 +740,8 @@ function showAbout() {
     btn.className = 'ui-btn ui-btn-secondary';
     btn.textContent = c.btn;
     btn.addEventListener('click', () => {
-      if (window.electronAPI && window.electronAPI.openExternal) {
-        window.electronAPI.openExternal(c.url);
+      if (window.tauriAPI && window.tauriAPI.openExternal) {
+        window.tauriAPI.openExternal(c.url);
       } else {
         window.open(c.url, '_blank');
       }
@@ -894,40 +894,31 @@ function initMenuBar() {
 
 // 检测项目类型并更新状态栏消息
 async function _updateProjectTypeStatus(path) {
+  let typeMsg = I18N.t('status.projectOpened', { name: getFileName(path) });
   if (typeof ChemdahInterpreter !== 'undefined') {
     const types = await ChemdahInterpreter.detectProjectTypes(path);
-    let typeMsg = I18N.t('status.projectOpened', { name: getFileName(path) });
-    if (types.hasConversation && types.hasQuest) {
-      typeMsg += I18N.t('status.projectTypesConversationQuest');
-    } else if (types.hasConversation) {
-      typeMsg += I18N.t('status.projectTypesConversation');
-    } else if (types.hasQuest) {
-      typeMsg += I18N.t('status.projectTypesQuest');
-    }
-    // CraftEngine 工程级检测 (pack.yml namespace / config.yml 插件根特征)
-    if (typeof CraftEngineInterpreter !== 'undefined' && CraftEngineInterpreter.detectProjectTypes) {
-      try {
-        const ce = await CraftEngineInterpreter.detectProjectTypes(path);
-        if (ce && ce.isCraftEngine) {
-          typeMsg += I18N.t('status.ceProjectDetected');
-        }
-      } catch (e) {}
-    }
-    updateStatus(typeMsg);
-  } else {
-    updateStatus(I18N.t('status.projectOpened', { name: getFileName(path) }));
+    if (types.hasConversation && types.hasQuest) typeMsg += I18N.t('status.projectTypesConversationQuest');
+    else if (types.hasConversation) typeMsg += I18N.t('status.projectTypesConversation');
+    else if (types.hasQuest) typeMsg += I18N.t('status.projectTypesQuest');
   }
+  if (typeof CraftEngineInterpreter !== 'undefined' && CraftEngineInterpreter.detectProjectTypes) {
+    try { const ce = await CraftEngineInterpreter.detectProjectTypes(path); if (ce && ce.isCraftEngine) typeMsg += I18N.t('status.ceProjectDetected'); } catch (e) {}
+  }
+  if (typeof SertralineInterpreter !== 'undefined' && SertralineInterpreter.detectProjectTypes) {
+    try { const sr = await SertralineInterpreter.detectProjectTypes(path); if (sr && sr.isSertraline) typeMsg += I18N.t('status.sertralineProjectDetected'); } catch (e) {}
+  }
+  updateStatus(typeMsg);
 }
 
 async function openProject() {
 
-  if (!_electronAPI || !_electronAPI.openDirectory) {
+  if (!_tauriAPI || !_tauriAPI.openDirectory) {
     showErrorDialog(I18N.t('dialog.apiError'), I18N.t('error.openDirectoryApi'));
     return;
   }
 
   try {
-    const result = await _electronAPI.openDirectory();
+    const result = await _tauriAPI.openDirectory();
 
     if (result && result.length > 0) {
       await openProjectPath(result[0]);
@@ -958,13 +949,13 @@ async function openProjectPath(path) {
 
 async function loadDirectory(path, silent = false) {
 
-  if (!_electronAPI || !_electronAPI.readdir) {
+  if (!_tauriAPI || !_tauriAPI.readdir) {
     if (!silent) showErrorDialog(I18N.t('dialog.apiError'), I18N.t('error.readdirApi'));
     return false;
   }
 
   try {
-    const result = await _electronAPI.readdir(path);
+    const result = await _tauriAPI.readdir(path);
 
     if (result.success) {
       files = result.files;
@@ -1142,8 +1133,8 @@ async function toggleDirectory(li, path) {
 
   if (_fmMode === 'remote') {
     // 远程: 列表通过 client:file:list 事件异步返回, 由事件处理器填充
-    if (window.electronAPI && window.electronAPI.remote) {
-      window.electronAPI.remote.requestFileList({ dirPath: path });
+    if (window.tauriAPI && window.tauriAPI.remote) {
+      window.tauriAPI.remote.requestFileList({ dirPath: path });
       setRemoteStatus('rm-client-status', I18N.t('rm.loadingRemoteDir'));
     } else {
       li.classList.remove('loading');
@@ -1153,7 +1144,7 @@ async function toggleDirectory(li, path) {
   }
 
   try {
-    const result = await _electronAPI.readdir(path);
+    const result = await _tauriAPI.readdir(path);
     if (result.success) {
       treeCache[_treeCacheKey(path)] = result.files;
       buildChildren(ch, result.files);
@@ -1199,8 +1190,8 @@ function refreshTree() {
   treeCache = {};
   if (_fmMode === 'remote') {
     renderTree(null, []);
-    if (window.electronAPI && window.electronAPI.remote) {
-      window.electronAPI.remote.requestFileList({ dirPath: _remoteDirPath || '/' });
+    if (window.tauriAPI && window.tauriAPI.remote) {
+      window.tauriAPI.remote.requestFileList({ dirPath: _remoteDirPath || '/' });
     }
   } else if (currentDirectoryPath) {
     loadDirectory(currentDirectoryPath, true);
@@ -1280,11 +1271,11 @@ async function navForward() {
 
 // 切换当前文件所在目录的相邻文件 (首尾循环)
 async function navAdjacentFile(delta) {
-  if (_fmMode === 'remote' || !currentFile || !_electronAPI || !_electronAPI.readdir) return;
+  if (_fmMode === 'remote' || !currentFile || !_tauriAPI || !_tauriAPI.readdir) return;
   const dir = currentFile.replace(/[\\/][^\\/]*$/, '');
   if (!dir || dir === currentFile) return;
   try {
-    const result = await _electronAPI.readdir(dir);
+    const result = await _tauriAPI.readdir(dir);
     if (!result.success) return;
     const files = result.files.filter(f => !f.isDirectory);
     const idx = files.findIndex(f => f.path === currentFile);
@@ -1324,9 +1315,9 @@ async function handleFileClick(file, li) {
   } else {
     if (_fmMode === 'remote') {
       // 远程模式：向服务器请求文件内容
-      if (window.electronAPI && window.electronAPI.remote) {
+      if (window.tauriAPI && window.tauriAPI.remote) {
         setRemoteStatus('rm-client-status', I18N.t('rm.readingRemoteFile'));
-        window.electronAPI.remote.requestFileRead({ filePath: file.path });
+        window.tauriAPI.remote.requestFileRead({ filePath: file.path });
       }
     } else {
       // 检查不支持的格式
@@ -1389,8 +1380,8 @@ async function openFile(filePath, content) {
 
   // 仍无内容时为远程模式：向服务器请求并等待
   if (!content && _fmMode === 'remote') {
-    if (window.electronAPI && window.electronAPI.remote) {
-      window.electronAPI.remote.requestFileRead({ filePath: filePath });
+    if (window.tauriAPI && window.tauriAPI.remote) {
+      window.tauriAPI.remote.requestFileRead({ filePath: filePath });
       setRemoteStatus('rm-client-status', I18N.t('rm.readingRemoteFile'));
       // 等待远程内容加载（最多等待 10 秒）
       for (var _w = 0; _w < 200; _w++) {
@@ -1416,7 +1407,7 @@ async function openFile(filePath, content) {
     }
   }
 
-  if (!content && (!_electronAPI || !_electronAPI.readFile)) {
+  if (!content && (!_tauriAPI || !_tauriAPI.readFile)) {
     showErrorDialog(I18N.t('dialog.apiError'), I18N.t('error.readFileApi'));
     if (_openingFile === filePath) _openingFile = null;
     return;
@@ -1446,7 +1437,7 @@ async function openFile(filePath, content) {
     }
 
     if (!content) {
-      const result = await _electronAPI.readFile(filePath);
+      const result = await _tauriAPI.readFile(filePath);
       if (_openingFile !== filePath) return;
       if (!result.success) {
         showErrorDialog(I18N.t('dialog.readFailed'), result.error || I18N.t('error.cannotReadFile'));
@@ -1500,6 +1491,13 @@ async function openFile(filePath, content) {
             }
           });
         }
+        if (detectedType === 'sertraline' && typeof SertralineInterpreter !== 'undefined' && SertralineInterpreter.resolveProjectRoot) {
+          SertralineInterpreter.resolveProjectRoot(filePath).then(function (r) {
+            if (r && r.found && currentFile === filePath && !_closingTabs[filePath]) {
+              updateStatus(I18N.t('status.fileType', { name: getFileName(filePath), type: typeLabel('sertraline') }) + I18N.t('status.sertralineOwner', { root: r.root || '' }));
+            }
+          });
+        }
       } else {
         updateStatus(I18N.t('status.file', { name: getFileName(filePath) }));
         // CE 归属回退: 非 CE 配置路径的 yml (pack.yml/工程根 config.yml 等) 也尝试定位工程归属,
@@ -1519,8 +1517,8 @@ async function openFile(filePath, content) {
     }
 
     // 如果是远程文件，通知服务器开始编辑
-    if (_fmMode === 'remote' && window.electronAPI && window.electronAPI.remote) {
-      window.electronAPI.remote.notifyEditingStart({ filePath: filePath });
+    if (_fmMode === 'remote' && window.tauriAPI && window.tauriAPI.remote) {
+      window.tauriAPI.remote.notifyEditingStart({ filePath: filePath });
     }
 
     saveAppState();
@@ -1607,6 +1605,23 @@ function addTab(filePath) {
   editorTabs.appendChild(tab);
 }
 
+function syncVisualToSource(parsed, options) {
+  if (!parsed) return false;
+  options = options || {};
+  try {
+    if (typeof SertralineInterpreter !== 'undefined' && parsed._interpreter === 'sertraline' && SertralineInterpreter.syncToSource) {
+      return SertralineInterpreter.syncToSource(parsed, options) !== false;
+    } else if (typeof CraftEngineInterpreter !== 'undefined' && CraftEngineInterpreter.syncToSource) {
+      CraftEngineInterpreter.syncToSource(parsed);
+      return true;
+    }
+    return false;
+  } catch (e) {
+    if (!options.silent) showErrorDialog(I18N.t('sertraline.syncFailed', 'Sertraline 同步失败'), e.message || String(e));
+    return false;
+  }
+}
+
 async function setActiveTab(filePath) {
 
   // 更新标签页样式
@@ -1619,18 +1634,14 @@ async function setActiveTab(filePath) {
   });
 
   // 可视化模式下有未同步修改时, 切换前先确认
-  // (可视化修改只存在于 _ceParsed 中, syncToSource 仅在切代码模式时触发, 直接切标签会丢失)
+  // 可视化修改只存在于解释器解析树中，切换标签前同步。
   if (currentFile && currentFile !== filePath && isVisualMode && visualEditor &&
       visualEditor._ceParsed && visualEditor._ceParsed._visualDirty) {
     var vdResult = await showUnsyncedConfirmDialog(getFileName(currentFile));
     if (vdResult === 'cancel') return;
-    if (vdResult === 'sync' && typeof CraftEngineInterpreter !== 'undefined') {
-      try {
-        CraftEngineInterpreter.syncToSource(visualEditor._ceParsed);
-        await saveCurrentFile();
-      } catch (e) {
-        console.error('[RENDERER] 同步可视化状态失败:', e);
-      }
+    if (vdResult === 'sync') {
+      if (!syncVisualToSource(visualEditor._ceParsed)) return;
+      await saveCurrentFile();
     }
   }
 
@@ -1825,8 +1836,8 @@ async function closeTab(filePath, force = false) {
   }
 
   // 如果是远程文件，通知服务器停止编辑
-  if (_fmMode === 'remote' && window.electronAPI && window.electronAPI.remote) {
-    try { window.electronAPI.remote.notifyEditingEnd({ filePath: filePath }); } catch (e) {}
+  if (_fmMode === 'remote' && window.tauriAPI && window.tauriAPI.remote) {
+    try { window.tauriAPI.remote.notifyEditingEnd({ filePath: filePath }); } catch (e) {}
   }
 
   delete _closingTabs[filePath];
@@ -1957,13 +1968,13 @@ async function _deleteTreeItem(path) {
   if (!(await UI.confirm({ message: I18N.t('confirm.deleteFile', { name: getFileName(path) }), danger: true }))) return;
   playSound('click');
   if (_fmMode === 'remote') {
-    if (window.electronAPI && window.electronAPI.remote) {
-      window.electronAPI.remote.requestFileDelete({ filePath: path });
+    if (window.tauriAPI && window.tauriAPI.remote) {
+      window.tauriAPI.remote.requestFileDelete({ filePath: path });
       setRemoteStatus('rm-client-status', I18N.t('rm.requestingDelete'));
     }
   } else {
     try {
-      await _electronAPI.deleteFile(path);
+      await _tauriAPI.deleteFile(path);
       refreshTree();
     } catch (e) {
       showErrorDialog(I18N.t('dialog.deleteFailed'), e.message);
@@ -1985,7 +1996,7 @@ async function _uniqueDestPath(dirPath, fileName) {
   const ext = dot > 0 ? fileName.slice(dot) : '';
   let candidate = dirPath + '/' + fileName;
   for (let n = 2; n <= 100; n++) {
-    const st = await _electronAPI.stat(candidate);
+    const st = await _tauriAPI.stat(candidate);
     if (!st || !st.success) return candidate; // 不存在 → 可用
     candidate = dirPath + '/' + stem + ' (' + n + ')' + ext;
   }
@@ -1999,12 +2010,12 @@ async function _pasteTreeItem(clip, targetDir) {
     await UI.alert({ message: I18N.t('alert.remotePasteUnsupported') });
     return;
   }
-  if (!_electronAPI || !_electronAPI.copyPath) return;
+  if (!_tauriAPI || !_tauriAPI.copyPath) return;
   playSound('click');
   try {
     // 防呆: 目录粘贴进自身 (fs:copyPath 侧也有校验)
     const dest = await _uniqueDestPath(targetDir, getFileName(clip.path));
-    const result = await _electronAPI.copyPath(clip.path, dest);
+    const result = await _tauriAPI.copyPath(clip.path, dest);
     if (result.success) {
       await refreshTree();
       await _navToDirectory(targetDir);
@@ -2024,7 +2035,7 @@ async function _renameTreeItem(path, isDir) {
     await UI.alert({ message: I18N.t('alert.remoteRenameUnsupported') });
     return;
   }
-  if (!_electronAPI || !_electronAPI.renamePath) return;
+  if (!_tauriAPI || !_tauriAPI.renamePath) return;
   const oldName = getFileName(path);
   const newName = await UI.prompt({
     title: I18N.t('menu.rename'),
@@ -2041,7 +2052,7 @@ async function _renameTreeItem(path, isDir) {
   const newPath = parentDir ? parentDir + '/' + newName : newName;
   playSound('click');
   try {
-    const result = await _electronAPI.renamePath(path, newPath);
+    const result = await _tauriAPI.renamePath(path, newPath);
     if (!result.success) {
       showErrorDialog(I18N.t('dialog.renameFailed'), result.error);
       return;
@@ -2078,7 +2089,7 @@ async function _renameTreeItem(path, isDir) {
         if (!isDir) {
           // 单文件: 重新读入改名后的内容, 保持编辑器与磁盘一致
           try {
-            const r = await _electronAPI.readFile(newPath);
+            const r = await _tauriAPI.readFile(newPath);
             if (r && r.success && currentFile === np && codeMirrorEditor) {
               _loadingFile = true;
               codeMirrorEditor.setValue(r.content);
@@ -2106,9 +2117,9 @@ async function _renameTreeItem(path, isDir) {
 // 在系统资源管理器中显示 (仅本地模式)
 function _revealTreeItem(path) {
   if (!path || _fmMode === 'remote') return;
-  if (!_electronAPI || !_electronAPI.showItemInFolder) return;
+  if (!_tauriAPI || !_tauriAPI.showItemInFolder) return;
   playSound('click');
-  _electronAPI.showItemInFolder(path);
+  _tauriAPI.showItemInFolder(path);
 }
 
 async function closeAllTabs(exceptPath) {
@@ -2140,8 +2151,8 @@ async function closeTabsDirection(filePath, direction) {
 
 // 远程写入并等待服务器确认 (file:write:result), 10s 超时; 返回是否成功
 function _remoteWriteConfirm(filePath, content) {
-  if (!(window.electronAPI && window.electronAPI.remote)) return Promise.resolve(false);
-  window.electronAPI.remote.requestFileWrite({ filePath: filePath, content: content });
+  if (!(window.tauriAPI && window.tauriAPI.remote)) return Promise.resolve(false);
+  window.tauriAPI.remote.requestFileWrite({ filePath: filePath, content: content });
   setRemoteStatus('rm-client-status', I18N.t('rm.savingRemoteFile'));
   return new Promise(function (resolve) {
     const timer = setTimeout(function () {
@@ -2199,7 +2210,7 @@ async function createNewFile(targetDir) {
   try {
     if (_fmMode === 'remote') {
       // 远程: 走 file:write 协议并等待服务器确认 (无 mkdir, 远程仅支持新建文件)
-      if (!(window.electronAPI && window.electronAPI.remote)) return;
+      if (!(window.tauriAPI && window.tauriAPI.remote)) return;
       const ok = await _remoteWriteConfirm(filePath, '');
       if (ok) {
         refreshTree();
@@ -2209,7 +2220,7 @@ async function createNewFile(targetDir) {
       }
       return;
     }
-    const result = await _electronAPI.writeFile(filePath, '');
+    const result = await _tauriAPI.writeFile(filePath, '');
     if (result.success) {
       await refreshTree();
       await openFile(filePath);
@@ -2245,7 +2256,7 @@ async function createNewFolder(targetDir) {
   }
   const dirPath = `${basePath}/${folderName}`;
   try {
-    const result = await _electronAPI.mkdir(dirPath);
+    const result = await _tauriAPI.mkdir(dirPath);
     if (result.success) {
       await refreshTree();
       updateStatus(I18N.t('status.folderCreated', { path: dirPath }));
@@ -2272,11 +2283,11 @@ async function saveCurrentFile() {
   const content = codeMirrorEditor.getValue();
 
   try {
-    if (_fmMode === 'remote' && window.electronAPI && window.electronAPI.remote) {
+    if (_fmMode === 'remote' && window.tauriAPI && window.tauriAPI.remote) {
       // 远程保存: 不立即清除脏标记, 等服务器 file:write:result 确认成功
       const path = currentFile;
       _fileContents[path] = content; // 预存提交内容
-      window.electronAPI.remote.requestFileWrite({ filePath: path, content: content });
+      window.tauriAPI.remote.requestFileWrite({ filePath: path, content: content });
       setRemoteStatus('rm-client-status', I18N.t('rm.savingRemoteFile'));
       const ok = await new Promise(function (resolve) {
         const timer = setTimeout(function () {
@@ -2301,7 +2312,7 @@ async function saveCurrentFile() {
       return ok;
     }
 
-    const result = await _electronAPI.writeFile(currentFile, content);
+    const result = await _tauriAPI.writeFile(currentFile, content);
     if (result.success) {
       playSound('save');
       dirtyTabs[currentFile] = false;
@@ -2342,13 +2353,7 @@ async function switchEditorMode(visual) {
     if (usResult === 'cancel') {
       return;
     }
-    if (usResult === 'sync' && typeof CraftEngineInterpreter !== 'undefined') {
-      try {
-        CraftEngineInterpreter.syncToSource(visualEditor._ceParsed);
-      } catch (e) {
-        console.error('[RENDERER] 同步可视化状态失败:', e);
-      }
-    }
+    if (usResult === 'sync' && !syncVisualToSource(visualEditor._ceParsed)) return;
   }
 
   // 可视化模式下缓冲区的改动均来自"同步到源码"写入, 即最新可视化状态:
@@ -2377,8 +2382,8 @@ async function switchEditorMode(visual) {
       // 缓冲区已含"同步到源码"写入的最新内容: 保留并自动保存, 保证切回可视化不丢状态
       saveCurrentFile();
     } else {
-      if (_fmMode !== 'remote' && _electronAPI && _electronAPI.readFile) {
-        var reloadResult = await _electronAPI.readFile(currentFile);
+      if (_fmMode !== 'remote' && _tauriAPI && _tauriAPI.readFile) {
+        var reloadResult = await _tauriAPI.readFile(currentFile);
         if (reloadResult && reloadResult.success) {
           var freshContent = reloadResult.content;
           _loadingFile = true;
@@ -2389,8 +2394,8 @@ async function switchEditorMode(visual) {
           _fileContents[currentFile] = freshContent;
           updateCodeMirrorMode(currentFile);
         }
-      } else if (_fmMode === 'remote' && window.electronAPI && window.electronAPI.remote) {
-        window.electronAPI.remote.requestFileRead({ filePath: currentFile });
+      } else if (_fmMode === 'remote' && window.tauriAPI && window.tauriAPI.remote) {
+        window.tauriAPI.remote.requestFileRead({ filePath: currentFile });
       }
     }
   } else if (currentFile && visual && _fileContents[currentFile]) {
@@ -2415,10 +2420,10 @@ async function switchEditorMode(visual) {
     if (visualModeBtn) visualModeBtn.classList.add('active');
     updateStatus(I18N.t('status.visualMode'));
 
-    // 显示类型选择器（仅对 YAML 文件）
-    const isYaml = currentFile && (currentFile.endsWith('.yml') || currentFile.endsWith('.yaml'));
+    // 显示类型选择器（结构化配置文件）
+    const isStructured = currentFile && isStructuredEditorFile(currentFile);
     if (typeSelector) {
-      typeSelector.style.display = isYaml ? 'flex' : 'none';
+      typeSelector.style.display = isStructured ? 'flex' : 'none';
     }
 
     // 设置当前类型选择值
@@ -2427,12 +2432,12 @@ async function switchEditorMode(visual) {
       typeSelect.value = override || 'auto';
     }
 
-    if (currentFile && (currentFile.endsWith('.yml') || currentFile.endsWith('.yaml'))) {
+    if (currentFile && isStructuredEditorFile(currentFile)) {
       renderVisualEditor();
     } else if (visualEditor) {
       // 不支持可视化编辑的文件类型，显示提示
       visualEditor.innerHTML = currentFile
-        ? '<div class="empty-state"><h2>' + I18N.t('editor.visualEmptyTitle') + '</h2><p>' + I18N.t('visual.onlyYaml') + '</p></div>'
+        ? '<div class="empty-state"><h2>' + I18N.t('editor.visualEmptyTitle') + '</h2><p>' + I18N.t('visual.onlyStructuredConfig') + '</p></div>'
         : '<div class="empty-state"><h2>' + I18N.t('editor.visualEmptyTitle') + '</h2><p>' + I18N.t('editor.visualEmptyHint') + '</p></div>';
     }
   } else {
@@ -2452,11 +2457,20 @@ async function switchEditorMode(visual) {
   }
 }
 
+function isStructuredEditorFile(filePath) {
+  if (!filePath) return false;
+  if (/\.(yml|yaml)$/i.test(filePath)) return true;
+  if (!(typeof SertralineInterpreter !== 'undefined' && SertralineInterpreter.supportsFile && SertralineInterpreter.supportsFile(filePath))) return false;
+  // TOML/CONF are also used by unrelated projects (for example Gradle's
+  // libs.versions.toml). Only enable the visual editor when Sertraline owns
+  // the path or its document shape.
+  var source = '';
+  try { source = codeMirrorEditor && codeMirrorEditor.getValue ? codeMirrorEditor.getValue() : ''; } catch (e) {}
+  return SertralineInterpreter.detectFileType && SertralineInterpreter.detectFileType(source, filePath) === 'sertraline';
+}
+
 function updateEditorModeForFile(filePath) {
-  const isConfigFile =
-    filePath.endsWith('.yml') ||
-    filePath.endsWith('.yaml') ||
-    filePath.endsWith('.json');
+  const isConfigFile = isStructuredEditorFile(filePath);
 
   if (visualModeBtn) {
     visualModeBtn.disabled = !isConfigFile;
@@ -2471,12 +2485,12 @@ function renderVisualEditor() {
   if (!codeMirrorEditor || !visualEditor) return;
   if (!currentFile) return;
 
-  // 仅支持 YAML 文件
-  if (!currentFile.endsWith('.yml') && !currentFile.endsWith('.yaml')) {
+  // 可视化编辑支持 Sertraline 的 YAML / JSON / TOML / CONF；其他格式保持源码编辑。
+  if (!isStructuredEditorFile(currentFile)) {
     visualEditor.innerHTML = `
       <div class="empty-state">
         <h2>${I18N.t('editor.visualEmptyTitle')}</h2>
-        <p>${I18N.t('visual.onlyYaml')}</p>
+        <p>${I18N.t('visual.onlyStructuredConfig')}</p>
       </div>
     `;
     return;
@@ -2484,8 +2498,8 @@ function renderVisualEditor() {
 
   const content = codeMirrorEditor.getValue();
 
-  // 检查 ChemdahInterpreter 是否可用
-  if (typeof ChemdahInterpreter === 'undefined') {
+  // 至少有一个可视化解释器可用
+  if (typeof ChemdahInterpreter === 'undefined' && typeof CraftEngineInterpreter === 'undefined' && typeof SertralineInterpreter === 'undefined') {
     visualEditor.innerHTML = `
       <div class="cv-error-banner">
         <span class="cv-error-icon">⚠️</span>
@@ -2499,20 +2513,34 @@ function renderVisualEditor() {
   }
 
   // 获取类型覆盖设置
-  const overrideType = ChemdahInterpreter.getTypeOverride(currentFile);
-  const ceType = (!overrideType && typeof CraftEngineInterpreter !== 'undefined')
+  const overrideType = (typeof ChemdahInterpreter !== 'undefined' && ChemdahInterpreter.getTypeOverride)
+    ? ChemdahInterpreter.getTypeOverride(currentFile) : null;
+  // Sertraline owns confirmed project resources even when an old file/directory
+  // override still says CraftEngine or Chemdah. This keeps automatic detection
+  // stable after a project was previously opened with the wrong interpreter.
+  const srType = (typeof SertralineInterpreter !== 'undefined')
+    ? SertralineInterpreter.detectFileType(content, currentFile) : null;
+  const srOwned = srType === 'sertraline';
+  const effectiveOverride = srOwned ? null : overrideType;
+  const ceType = (!effectiveOverride && !srOwned && typeof CraftEngineInterpreter !== 'undefined')
     ? CraftEngineInterpreter.detectFileType(content, currentFile) : null;
 
   try {
-    if (overrideType === 'craftengine' || ceType === 'craftengine') {
+    if (effectiveOverride === 'sertraline' || srOwned) {
+      SertralineInterpreter.render(currentFile, content, visualEditor, {
+        forceType: effectiveOverride || null,
+      });
+    } else if (effectiveOverride === 'craftengine' || ceType === 'craftengine') {
       // CE 配置 → CraftEngine 可视化编辑器
       CraftEngineInterpreter.render(currentFile, content, visualEditor, {
-        forceType: overrideType || null,
+        forceType: effectiveOverride || null,
+      });
+    } else if (typeof ChemdahInterpreter !== 'undefined') {
+      ChemdahInterpreter.render(currentFile, content, visualEditor, {
+        forceType: effectiveOverride || null,
       });
     } else {
-      ChemdahInterpreter.render(currentFile, content, visualEditor, {
-        forceType: overrideType || null,
-      });
+      throw new Error('没有可用的 YAML 可视化解释器');
     }
   } catch (error) {
     console.error('[RENDERER] 可视化渲染错误:', error);
@@ -2674,8 +2702,8 @@ document.addEventListener('keydown', (e) => {
 // F12 切换调试屏幕 (DevTools)
 document.addEventListener('keydown', (e) => {
   if (e.key === 'F12') {
-    if (window.electronAPI && window.electronAPI.toggleDevTools) {
-      window.electronAPI.toggleDevTools();
+    if (window.tauriAPI && window.tauriAPI.toggleDevTools) {
+      window.tauriAPI.toggleDevTools();
     }
   }
 });
@@ -2724,7 +2752,7 @@ async function prewarmStartup() {
     var maxBytes = (pw.filesMaxMb || 50) * 1024 * 1024;
 
     // 预热文件
-    if (pw.files !== false && _electronAPI && _electronAPI.readFile) {
+    if (pw.files !== false && _tauriAPI && _tauriAPI.readFile) {
       var appStateStr = localStorage.getItem('appState');
       if (appStateStr) {
         try {
@@ -2734,7 +2762,7 @@ async function prewarmStartup() {
             if (prewarmSize >= maxBytes) break;
             if (tabs[i] === state.currentFile) continue; // 当前文件将在 restoreAppState 中加载
             if (_fileContents[tabs[i]]) continue; // 已缓存
-            var result = await _electronAPI.readFile(tabs[i]);
+            var result = await _tauriAPI.readFile(tabs[i]);
             if (result && result.success && result.content) {
               _fileContents[tabs[i]] = result.content;
               prewarmSize += result.content.length;
@@ -2753,13 +2781,13 @@ async function prewarmStartup() {
 }
 
 async function loadQuestDefinitions() {
-  if (!_electronAPI || typeof ChemdahInterpreter === 'undefined' || !ChemdahInterpreter.setDefinitions) return;
+  if (!_tauriAPI || typeof ChemdahInterpreter === 'undefined' || !ChemdahInterpreter.setDefinitions) return;
 
   try {
     // 获取应用根目录路径
     let appPath = '';
-    if (_electronAPI.getAppPath) {
-      try { appPath = await _electronAPI.getAppPath(); } catch {}
+    if (_tauriAPI.getAppPath) {
+      try { appPath = await _tauriAPI.getAppPath(); } catch {}
     }
     if (!appPath) {
       // fallback: 从 window.location 推导
@@ -2775,8 +2803,8 @@ async function loadQuestDefinitions() {
       return;
     }
 
-    const descPath = appPath + '\\desc';
-    const dirResult = await _electronAPI.readdir(descPath);
+    const descPath = appPath + '/desc';
+    const dirResult = await _tauriAPI.readdir(descPath);
     if (!dirResult.success) {
       console.warn('[RENDERER] 读取 desc 目录失败:', descPath, dirResult.error);
       return;
@@ -2786,7 +2814,7 @@ async function loadQuestDefinitions() {
     const jsonFiles = dirResult.files.filter(f => f.name.endsWith('.json') && !f.isDirectory);
 
     for (const file of jsonFiles) {
-      const result = await _electronAPI.readFile(file.path);
+      const result = await _tauriAPI.readFile(file.path);
       if (result.success) {
         try {
           const data = JSON.parse(result.content);
@@ -2833,11 +2861,16 @@ function typeLabel(type) {
   if (type === 'conversation') return I18N.t('editor.typeConversation');
   if (type === 'quest') return I18N.t('editor.typeQuest');
   if (type === 'craftengine') return I18N.t('editor.typeCraftEngine');
+  if (type === 'sertraline') return I18N.t('editor.typeSertraline');
   return type;
 }
 
-// 组合检测: 用户覆盖 → chemdah(路径/内容) → CE 内容启发式
+// 组合检测: Sertraline 项目路径 → 用户覆盖/其它解释器 → CE 内容启发式
 function detectCombinedType(filePath, content) {
+  if (typeof SertralineInterpreter !== 'undefined') {
+    var srType = SertralineInterpreter.detectFileType(content, filePath);
+    if (srType !== 'unknown') return 'sertraline';
+  }
   if (typeof ChemdahInterpreter !== 'undefined') {
     var chemdahType = ChemdahInterpreter.detectFileType(filePath, content);
     if (chemdahType !== 'unknown') return chemdahType;
@@ -3069,6 +3102,8 @@ function updateCodeMirrorMode(filePath) {
   let mode = 'yaml'; // 默认模式
   if (filePath.endsWith('.json')) {
     mode = 'application/json';
+  } else if (filePath.endsWith('.toml') || filePath.endsWith('.tml')) {
+    mode = 'toml';
   } else if (filePath.endsWith('.js') || filePath.endsWith('.javascript')) {
     mode = 'javascript';
   } else if (filePath.endsWith('.xml')) {
@@ -3077,7 +3112,7 @@ function updateCodeMirrorMode(filePath) {
     mode = 'css';
   } else if (filePath.endsWith('.html') || filePath.endsWith('.htm')) {
     mode = 'htmlmixed';
-  } else if (filePath.endsWith('.yml') || filePath.endsWith('.yaml')) {
+  } else if (filePath.endsWith('.yml') || filePath.endsWith('.yaml') || filePath.endsWith('.conf')) {
     mode = 'yaml';
   } else {
     mode = null; // 纯文本
@@ -3143,8 +3178,8 @@ function openRemoteMode() {
 
   // 刷新状态并检测远程连接
   refreshRemoteUI().then(function() {
-    if (window.electronAPI && window.electronAPI.remote) {
-      window.electronAPI.remote.getClientStatus().then(function(cs) {
+    if (window.tauriAPI && window.tauriAPI.remote) {
+      window.tauriAPI.remote.getClientStatus().then(function(cs) {
         if (cs && cs.connected) {
           var tabs = document.getElementById('fm-tabs');
           if (tabs) tabs.style.display = '';
@@ -3203,7 +3238,7 @@ function attachRemoteListeners() {
         config.remoteServer = { port: port };
         localStorage.setItem('editorConfig', JSON.stringify(config));
       } catch (e) {}
-      if (!window.electronAPI || !window.electronAPI.remote) {
+      if (!window.tauriAPI || !window.tauriAPI.remote) {
         setRemoteStatus('rm-server-status', I18N.t('rm.apiError'), true);
         return;
       }
@@ -3218,7 +3253,7 @@ function attachRemoteListeners() {
       } catch (e) {}
       setRemoteStatus('rm-server-status', I18N.t('rm.startingServer'));
       try {
-        var result = await window.electronAPI.remote.startServer({ port, password, allowDifferentVersions: serverCfg.allowDifferentVersions });
+        var result = await window.tauriAPI.remote.startServer({ port, password, allowDifferentVersions: serverCfg.allowDifferentVersions });
         if (result && result.stage !== undefined) {
           setRemoteStatus('rm-server-status', I18N.t('rm.serverStarted', { port: port }));
           document.getElementById('rm-server-start').style.display = 'none';
@@ -3240,8 +3275,8 @@ function attachRemoteListeners() {
   const stopBtn = document.getElementById('rm-server-stop');
   if (stopBtn) {
     stopBtn.addEventListener('click', async function() {
-      if (!window.electronAPI || !window.electronAPI.remote) return;
-      await window.electronAPI.remote.stopServer();
+      if (!window.tauriAPI || !window.tauriAPI.remote) return;
+      await window.tauriAPI.remote.stopServer();
       setRemoteStatus('rm-server-status', I18N.t('rm.serverStopped'));
       document.getElementById('rm-server-start').style.display = '';
       document.getElementById('rm-server-stop').style.display = 'none';
@@ -3265,14 +3300,14 @@ function attachRemoteListeners() {
         localStorage.setItem('editorConfig', JSON.stringify(config));
         sessionStorage.setItem('remoteClientPassword', password);
       } catch (e) {}
-      if (!window.electronAPI || !window.electronAPI.remote) {
+      if (!window.tauriAPI || !window.tauriAPI.remote) {
         setRemoteStatus('rm-client-status', I18N.t('rm.apiError'), true);
         return;
       }
       setRemoteStatus('rm-client-status', I18N.t('rm.connecting'));
       try {
-        var appVer = window.electronAPI && window.electronAPI.appVersion ? window.electronAPI.appVersion : '';
-        var result = await window.electronAPI.remote.connectToServer({ host, port, password, version: appVer });
+        var appVer = window.tauriAPI && window.tauriAPI.appVersion ? window.tauriAPI.appVersion : '';
+        var result = await window.tauriAPI.remote.connectToServer({ host, port, password, version: appVer });
         if (result && result.stage === 'challenge') {
           setRemoteStatus('rm-client-status', I18N.t('rm.sendCodeToAdmin'));
           document.getElementById('rm-client-connect').style.display = 'none';
@@ -3304,8 +3339,8 @@ function attachRemoteListeners() {
   const disconnectBtn = document.getElementById('rm-client-disconnect');
   if (disconnectBtn) {
     disconnectBtn.addEventListener('click', async function() {
-      if (!window.electronAPI || !window.electronAPI.remote) return;
-      await window.electronAPI.remote.disconnectFromServer();
+      if (!window.tauriAPI || !window.tauriAPI.remote) return;
+      await window.tauriAPI.remote.disconnectFromServer();
       setRemoteStatus('rm-client-status', I18N.t('rm.disconnected'));
       document.getElementById('rm-client-connect').style.display = '';
       document.getElementById('rm-client-disconnect').style.display = 'none';
@@ -3317,8 +3352,8 @@ function attachRemoteListeners() {
   const disconnectAllBtn = document.getElementById('rm-disconnect-all');
   if (disconnectAllBtn) {
     disconnectAllBtn.addEventListener('click', async function() {
-      if (!window.electronAPI || !window.electronAPI.remote) return;
-      await window.electronAPI.remote.disconnectAll();
+      if (!window.tauriAPI || !window.tauriAPI.remote) return;
+      await window.tauriAPI.remote.disconnectAll();
     });
   }
 
@@ -3327,8 +3362,8 @@ function attachRemoteListeners() {
   if (acceptBtn) {
     acceptBtn.addEventListener('click', async function() {
       var clientId = this.dataset.clientId;
-      if (!clientId || !window.electronAPI || !window.electronAPI.remote) return;
-      await window.electronAPI.remote.confirmClient({ clientId });
+      if (!clientId || !window.tauriAPI || !window.tauriAPI.remote) return;
+      await window.tauriAPI.remote.confirmClient({ clientId });
       document.getElementById('rm-confirm-dialog').style.display = 'none';
       refreshRemoteUI();
     });
@@ -3337,8 +3372,8 @@ function attachRemoteListeners() {
   if (rejectBtn) {
     rejectBtn.addEventListener('click', async function() {
       var clientId = this.dataset.clientId;
-      if (!clientId || !window.electronAPI || !window.electronAPI.remote) return;
-      await window.electronAPI.remote.rejectClient({ clientId });
+      if (!clientId || !window.tauriAPI || !window.tauriAPI.remote) return;
+      await window.tauriAPI.remote.rejectClient({ clientId });
       document.getElementById('rm-confirm-dialog').style.display = 'none';
     });
   }
@@ -3357,8 +3392,8 @@ function attachRemoteListeners() {
     fcApproveBtn.addEventListener('click', async function() {
       var key = this.dataset.key;
       var change = _pendingFileChanges[key];
-      if (!change || !window.electronAPI || !window.electronAPI.remote) return;
-      await window.electronAPI.remote.applyApprovedWrite({
+      if (!change || !window.tauriAPI || !window.tauriAPI.remote) return;
+      await window.tauriAPI.remote.applyApprovedWrite({
         clientId: change.clientId,
         filePath: change.path,
         content: change.content,
@@ -3372,8 +3407,8 @@ function attachRemoteListeners() {
     fcRejectBtn.addEventListener('click', async function() {
       var key = this.dataset.key;
       var change = _pendingFileChanges[key];
-      if (!change || !window.electronAPI || !window.electronAPI.remote) return;
-      await window.electronAPI.remote.notifyFileChangeRejected({
+      if (!change || !window.tauriAPI || !window.tauriAPI.remote) return;
+      await window.tauriAPI.remote.notifyFileChangeRejected({
         clientId: change.clientId,
         filePath: change.path,
       });
@@ -3388,8 +3423,8 @@ function attachRemoteListeners() {
     fdApproveBtn.addEventListener('click', async function() {
       var key = this.dataset.key;
       var del = _pendingFileDeletes[key];
-      if (!del || !window.electronAPI || !window.electronAPI.remote) return;
-      await window.electronAPI.remote.applyApprovedDelete({
+      if (!del || !window.tauriAPI || !window.tauriAPI.remote) return;
+      await window.tauriAPI.remote.applyApprovedDelete({
         clientId: del.clientId,
         filePath: del.path,
       });
@@ -3403,8 +3438,8 @@ function attachRemoteListeners() {
     fdRejectBtn.addEventListener('click', async function() {
       var key = this.dataset.key;
       var del = _pendingFileDeletes[key];
-      if (!del || !window.electronAPI || !window.electronAPI.remote) return;
-      await window.electronAPI.remote.notifyFileDeleteRejected({
+      if (!del || !window.tauriAPI || !window.tauriAPI.remote) return;
+      await window.tauriAPI.remote.notifyFileDeleteRejected({
         clientId: del.clientId,
         filePath: del.path,
       });
@@ -3422,11 +3457,11 @@ function setRemoteStatus(elId, msg, isError) {
 }
 
 async function refreshRemoteUI() {
-  if (!window.electronAPI || !window.electronAPI.remote) return;
+  if (!window.tauriAPI || !window.tauriAPI.remote) return;
 
   // 服务器状态
   try {
-    var serverStatus = await window.electronAPI.remote.getServerStatus();
+    var serverStatus = await window.tauriAPI.remote.getServerStatus();
     if (serverStatus && serverStatus.running) {
       document.getElementById('rm-server-start').style.display = 'none';
       document.getElementById('rm-server-stop').style.display = '';
@@ -3440,7 +3475,7 @@ async function refreshRemoteUI() {
 
   // 客户端状态
   try {
-    var clientStatus = await window.electronAPI.remote.getClientStatus();
+    var clientStatus = await window.tauriAPI.remote.getClientStatus();
     if (clientStatus && clientStatus.connected) {
       document.getElementById('rm-client-connect').style.display = 'none';
       document.getElementById('rm-client-disconnect').style.display = '';
@@ -3518,8 +3553,8 @@ function renderClientList(clients) {
   // 断开按钮
   container.querySelectorAll('.rm-disconnect-btn').forEach(function(btn) {
     btn.addEventListener('click', async function() {
-      if (!window.electronAPI || !window.electronAPI.remote) return;
-      await window.electronAPI.remote.disconnectClient({ clientId: this.dataset.clientId });
+      if (!window.tauriAPI || !window.tauriAPI.remote) return;
+      await window.tauriAPI.remote.disconnectClient({ clientId: this.dataset.clientId });
       refreshRemoteUI();
     });
   });
@@ -3527,10 +3562,10 @@ function renderClientList(clients) {
   // 权限按钮
   container.querySelectorAll('.rm-perm-btn').forEach(function(btn) {
     btn.addEventListener('click', async function() {
-      if (!window.electronAPI || !window.electronAPI.remote) return;
+      if (!window.tauriAPI || !window.tauriAPI.remote) return;
       var clientId = this.dataset.clientId;
       var perm = this.dataset.perm;
-      await window.electronAPI.remote.setClientPermission({ clientId, permission: perm });
+      await window.tauriAPI.remote.setClientPermission({ clientId, permission: perm });
       // 更新 UI 状态
       var parent = this.parentElement;
       parent.querySelectorAll('.rm-perm-btn').forEach(function(b) { b.classList.remove('active'); });
@@ -3544,9 +3579,9 @@ let _remoteEventsInited = false;
 function initRemoteEvents() {
   if (_remoteEventsInited) return;
   _remoteEventsInited = true;
-  if (!window.electronAPI || !window.electronAPI.remote) return;
+  if (!window.tauriAPI || !window.tauriAPI.remote) return;
 
-  window.electronAPI.remote.onEvent(function(type, data) {
+  window.tauriAPI.remote.onEvent(function(type, data) {
     switch (type) {
 
       // 服务器事件
@@ -3791,11 +3826,11 @@ function initRemoteEvents() {
 }
 
 // 在初始化时设置远程事件监听
-// 注意：不能在 init() 中调用，因为 electronAPI 可能尚未就绪
+// 注意：不能在 init() 中调用，因为 tauriAPI 可能尚未就绪
 // 在 DOMContentLoaded 后的 setTimeout 中调用
 (function scheduleRemoteInit() {
   var check = setInterval(function() {
-    if (window.electronAPI && window.electronAPI.remote) {
+    if (window.tauriAPI && window.tauriAPI.remote) {
       clearInterval(check);
       initRemoteEvents();
     }
@@ -3822,28 +3857,28 @@ const CHECKS_SKIP_DIRS = {
   node_modules: 1, '.git': 1, '.idea': 1, '.vscode': 1, '.gradle': 1, '.cache': 1,
   dist: 1, build: 1, out: 1, target: 1, release: 1, bin: 1, obj: 1,
 };
-const CHECKS_YAML_RE = /\.(ya?ml)$/i;
+const CHECKS_STRUCTURED_RE = /\.(ya?ml|json|toml|tml|conf)$/i;
 
 function checksDirOf(p) {
   return String(p || '').replace(/[\\/][^\\/]*$/, '');
 }
 
-// 递归收集工程下的 YAML 文件 (跳过依赖 / 产物目录, 有上限)
-async function collectYamlFiles(root) {
+// 递归收集工程下的 Sertraline / YAML 结构化文件 (跳过依赖 / 产物目录, 有上限)
+async function collectStructuredFiles(root) {
   const found = [];
   const queue = [root];
   let truncated = false;
   while (queue.length) {
     const dir = queue.shift();
     let res = null;
-    try { res = await _electronAPI.readdir(dir); } catch (e) { res = null; }
+    try { res = await _tauriAPI.readdir(dir); } catch (e) { res = null; }
     if (!res || !res.success || !Array.isArray(res.files)) continue;
     for (const f of res.files) {
       const name = String(f.name || '');
       if (f.isDirectory) {
         if (!name || name.charAt(0) === '.' || CHECKS_SKIP_DIRS[name.toLowerCase()]) continue;
         queue.push(f.path);
-      } else if (CHECKS_YAML_RE.test(name)) {
+      } else if (CHECKS_STRUCTURED_RE.test(name)) {
         if (found.length >= CHECKS_MAX_FILES) { truncated = true; break; }
         found.push(f.path);
       }
@@ -3853,6 +3888,50 @@ async function collectYamlFiles(root) {
   return { files: found, truncated };
 }
 
+// 兼容旧调用方名称。
+const collectYamlFiles = collectStructuredFiles;
+
+function makeStructuredParseIssue(file, error, content, sertraline) {
+  const message = String(error && error.message || error || '无法解析结构化配置');
+  let line = 0;
+  const m = /(?:at line|line)\s+(\d+)/i.exec(message);
+  if (m) line = Number(m[1]) || 0;
+  return {
+    severity: window.CEDiagnostics.SEVERITY.ERROR,
+    code: 'sertralineParse',
+    message: message.indexOf('Sertraline') >= 0 || sertraline === false ? message : ('Sertraline 配置解析错误: ' + message),
+    hint: null, section: null, entry: null, group: null, path: null, key: null,
+    file: file, line: line,
+  };
+}
+
+function makeSertralineValidationIssue(file, message) {
+  return {
+    severity: window.CEDiagnostics.SEVERITY.ERROR,
+    code: 'sertralineSchema',
+    message: 'Sertraline 配置校验错误: ' + String(message || ''),
+    hint: null, section: null, entry: null, group: null, path: null, key: null,
+    file: file, line: 0,
+  };
+}
+
+function analyzeSertralineSource(content, file) {
+  if (!window.SertralineInterpreter || !window.SertralineInterpreter.parse) return [];
+  try {
+    const parsed = window.SertralineInterpreter.parse(content, file);
+    const errors = window.SertralineInterpreter.validate ? (window.SertralineInterpreter.validate(parsed) || []) : [];
+    return errors.map(function (message) { return makeSertralineValidationIssue(file, message); });
+  } catch (e) {
+    return [makeStructuredParseIssue(file, e, content)];
+  }
+}
+
+function analyzeTomlSyntax(content, file) {
+  if (!window.SertralineInterpreter || !window.SertralineInterpreter.parse) return [];
+  try { window.SertralineInterpreter.parse(content, file); return []; }
+  catch (e) { return [makeStructuredParseIssue(file, e, content, false)]; }
+}
+
 // 扫描整个工程 → { root, files, issues[], assets, truncated }
 async function collectProjectIssues(onProgress) {
   const result = {
@@ -3860,7 +3939,7 @@ async function collectProjectIssues(onProgress) {
     at: Date.now(), hidePremiumHints: false,
   };
   const root = currentProjectPath || (currentFile ? checksDirOf(currentFile) : null);
-  if (!root || !_electronAPI || !window.CEDiagnostics) return result;
+  if (!root || !_tauriAPI || !window.CEDiagnostics) return result;
   result.root = root;
 
   // 诊断引擎取最新工程数据 + 设置开关
@@ -3873,7 +3952,7 @@ async function collectProjectIssues(onProgress) {
     }
   } catch (e) {}
 
-  const walk = await collectYamlFiles(root);
+  const walk = await collectStructuredFiles(root);
   result.truncated = walk.truncated;
   result.files = walk.files.length;
   if (onProgress) { try { onProgress({ done: 0, files: result.files }); } catch (e) {} }
@@ -3887,7 +3966,7 @@ async function collectProjectIssues(onProgress) {
       const file = walk.files[idx];
       let content = '';
       try {
-        const r = await _electronAPI.readFile(file);
+        const r = await _tauriAPI.readFile(file);
         content = (r && r.success) ? (r.content || '') : '';
       } catch (e) { content = ''; }
       if (typeof content !== 'string' || !content.trim()) {
@@ -3896,12 +3975,20 @@ async function collectProjectIssues(onProgress) {
       }
       let fileIssues = [];
       try {
-        const isCE = typeof CraftEngineInterpreter !== 'undefined'
+        const isSR = typeof SertralineInterpreter !== 'undefined'
+          && SertralineInterpreter.detectFileType(content, file) === 'sertraline';
+        const isCE = !isSR && typeof CraftEngineInterpreter !== 'undefined'
           && CraftEngineInterpreter.detectFileType(content, file) === 'craftengine';
         if (isCE) {
           let parsed = null;
           try { parsed = CraftEngineInterpreter.parse(content); } catch (e) { parsed = null; }
           fileIssues = parsed ? (window.CEDiagnostics.analyze(parsed, { file }) || []) : [];
+        } else if (isSR) {
+          fileIssues = analyzeSertralineSource(content, file);
+        } else if (/\.(toml|tml)$/i.test(file)) {
+          fileIssues = analyzeTomlSyntax(content, file);
+        } else if (/\.json$/i.test(file)) {
+          try { JSON.parse(content); } catch (e) { fileIssues = [makeStructuredParseIssue(file, e, content)]; }
         } else {
           fileIssues = window.CEDiagnostics.analyzeYaml(content, file) || [];
         }
@@ -3932,7 +4019,7 @@ let _checksBusy = false;
 
 // 顶部栏「检查 → Debug」: 扫描整个工程并在独立窗口展示全部问题
 async function openChecksDebug() {
-  const api = _electronAPI && _electronAPI.checks;
+  const api = _tauriAPI && _tauriAPI.checks;
   if (!api) return;
   if (_checksBusy) return;
   _checksBusy = true;
@@ -3955,7 +4042,7 @@ async function openChecksDebug() {
 
 // Debug 窗口 → 主窗口的桥接: 重新扫描 / 打开并定位某条问题
 function initChecksBridge() {
-  const api = _electronAPI && _electronAPI.checks;
+  const api = _tauriAPI && _tauriAPI.checks;
   if (!api) return;
   if (api.onRescan) api.onRescan(function () { openChecksDebug(); });
   if (api.onGoto) api.onGoto(function (issue) { gotoDiagnosticIssue(issue || {}); });
@@ -4073,7 +4160,9 @@ function runCECSourceDiagnostics() {
   const content = codeMirrorEditor.getValue();
   let issues = [];
   let parsed = null;
-  const isCE = file && typeof CraftEngineInterpreter !== 'undefined'
+  const isSR = file && typeof SertralineInterpreter !== 'undefined'
+    && SertralineInterpreter.detectFileType(content, file) === 'sertraline';
+  const isCE = !isSR && file && typeof CraftEngineInterpreter !== 'undefined'
     && CraftEngineInterpreter.detectFileType(content, file) === 'craftengine';
   if (isCE) {
     try { parsed = CraftEngineInterpreter.parse(content); } catch (e) { parsed = null; }
@@ -4081,6 +4170,12 @@ function runCECSourceDiagnostics() {
       try { issues = CraftEngineInterpreter.validate(parsed, { file }) || []; } catch (e) { issues = []; }
       try { window.CEDiagnostics.setProjectData(_ceProjectDataForDiag()); } catch (e) {}
     }
+  } else if (isSR) {
+    issues = analyzeSertralineSource(content, file);
+  } else if (/\.(toml|tml)$/i.test(file || '')) {
+    issues = analyzeTomlSyntax(content, file);
+  } else if (/\.json$/i.test(file || '')) {
+    try { JSON.parse(content); } catch (e) { issues = [makeStructuredParseIssue(file, e, content)]; }
   } else {
     issues = window.CEDiagnostics.analyzeYaml(content, file) || [];
   }

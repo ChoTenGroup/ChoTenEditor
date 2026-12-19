@@ -6,8 +6,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
 const out = path.join(root, 'dist-tauri');
 const skipFiles = new Set([
-  'main.js', 'preload.js', 'package.json', 'package-lock.json',
-  'test.log', 'electron.exe'
+  'package.json', 'package-lock.json', 'test.log'
 ]);
 const skipPrefixes = ['_ce_', '_verify', '_t_', '_msg', '_rel', '_ent_', '_rt', '_rte', '_check', 'debug_'];
 const assetDirs = ['background', 'desc', 'images', 'locales', 'prompts', 'sound', 'twemoji'];

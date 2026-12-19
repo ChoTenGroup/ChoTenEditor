@@ -1,0 +1,6 @@
+<WixLocalization Culture="zh-cn" xmlns="http://schemas.microsoft.com/wix/2006/localization">
+  <String Id="LaunchApp">启动 ChoTenEditor</String>
+  <String Id="DowngradeErrorMessage">已安装更高版本的 ChoTenEditor。</String>
+  <String Id="InstallAppFeature">安装 ChoTenEditor。</String>
+  <String Id="PathEnvVarFeature">将 ChoTenEditor 的安装目录添加到系统环境变量 PATH。</String>
+</WixLocalization>

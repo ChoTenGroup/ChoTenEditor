@@ -327,8 +327,8 @@
     });
 
     // 系统字体加载 (IPC)
-    if (window.electronAPI && window.electronAPI.listFonts) {
-      window.electronAPI.listFonts().then(function (res) {
+    if (window.tauriAPI && window.tauriAPI.listFonts) {
+      window.tauriAPI.listFonts().then(function (res) {
         if (res && res.success && Array.isArray(res.fonts)) {
           allFonts = res.fonts;
           render(input.value);

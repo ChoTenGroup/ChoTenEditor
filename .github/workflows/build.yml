@@ -1,12 +1,10 @@
-name: Build
+name: Build Tauri
 
-# 手动触发 (workflow_dispatch) 或推送 v* / 纯版本号 tag 时构建三平台产物。
-# 打 tag 时 (refs/tags/...) 会自动把产物传到对应的 Release。
 on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: '要附加产物的 Release tag (留空则只上传到 Actions artifacts)'
+        description: 'Release tag to attach artifacts to (blank uploads Actions artifacts only)'
         type: string
         required: false
         default: ''
@@ -18,7 +16,6 @@ on:
 permissions:
   contents: write
 
-# 同一 tag / 分支只保留最新一次构建, 避免重复上传同名附件
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true
@@ -28,20 +25,15 @@ jobs:
     name: Build ${{ matrix.label }}
     runs-on: ${{ matrix.os }}
     strategy:
-      # 任一平台失败时其余平台继续跑完, 便于一次看清全部问题
       fail-fast: false
       matrix:
         include:
           - os: windows-latest
             label: Windows x64
-            args: --win --x64
-          - os: ubuntu-latest
+          - os: ubuntu-22.04
             label: Linux x64
-            args: --linux --x64
-          # 架构 (x64 + arm64) 由 package.json 的 build.mac.target[].arch 决定
           - os: macos-latest
-            label: macOS x64 + arm64
-            args: --mac
+            label: macOS universal
 
     steps:
       - uses: actions/checkout@v4
@@ -51,56 +43,44 @@ jobs:
           node-version: 20
           cache: npm
 
-      - name: Install dependencies
-        run: npm ci
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ runner.os == 'macOS' && 'x86_64-apple-darwin,aarch64-apple-darwin' || '' }}
 
-      # electron-builder 在 Linux 上打 AppImage 需要 fuse; 打 deb 需要 fakeroot/dpkg
-      - name: Install Linux packaging tools
+      - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fakeroot dpkg rpm
+          sudo apt-get install -y --no-install-recommends build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf libwebkit2gtk-4.1-dev fakeroot dpkg rpm
 
-      # 校验 7 种语言字典完整 (键覆盖 / 占位符 / tips 条数)
+      - name: Install Node dependencies
+        run: npm ci
+
       - name: Validate locales
-        run: node scripts/validate-locales.js
+        run: npm run test:locales
 
-      - name: Build
-        run: npx electron-builder ${{ matrix.args }} --publish never
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # macOS 未做签名/公证: 跳过签名环节, 避免 CI 因缺少证书而失败。
-          # 产物在别人机器上首次打开需右键「打开」或 xattr -dr 解除隔离。
-          CSC_IDENTITY_AUTO_DISCOVERY: false
+      - name: Test frontend bridge and Lore model
+        run: |
+          npm run test:tauri-bridge
+          npm run test:lore
 
-      # Windows: portable 单文件 exe
-      - name: Collect (Windows)
-        if: runner.os == 'Windows'
+      - name: Build Tauri app
+        shell: bash
+        run: |
+          if [[ "${{ runner.os }}" == "macOS" ]]; then
+            npm run tauri:build -- --target universal-apple-darwin
+          else
+            npm run tauri:build
+          fi
+
+      - name: Collect artifacts
         shell: bash
         run: |
           mkdir -p artifacts
-          mv release/*.exe artifacts/ 2>/dev/null || true
-
-      # Linux: AppImage + deb
-      - name: Collect (Linux)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          mkdir -p artifacts
-          find release -maxdepth 1 -type f \( -name '*.AppImage' -o -name '*.deb' \) -exec mv {} artifacts/ \;
-          chmod +x artifacts/*.AppImage 2>/dev/null || true
-
-      # macOS: dmg + zip (x64 / arm64)
-      - name: Collect (macOS)
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          mkdir -p artifacts
-          find release -maxdepth 1 -type f \( -name '*.dmg' -o -name '*.zip' \) -exec mv {} artifacts/ \;
-
-      - name: List artifacts
-        shell: bash
-        run: ls -lh artifacts
+          find src-tauri/target -type f -path '*/release/bundle/*' \
+            \( -name '*-setup.exe' -o -name '*.msi' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' -o -name '*.dmg' -o -name '*.app.tar.gz' \) \
+            -exec cp {} artifacts/ \;
+          ls -lh artifacts
 
       - uses: actions/upload-artifact@v4
         with:
@@ -108,23 +88,17 @@ jobs:
           path: artifacts/*
           if-no-files-found: error
 
-      # tag 推送时自动发布到 Release; 手动触发时按 release_tag 输入决定
-      - name: Resolve release tag
-        id: rel
-        shell: bash
-        run: |
-          if [ "${{ github.ref_type }}" = "tag" ]; then
-            echo "tag=${{ github.ref_name }}" >> "$GITHUB_OUTPUT"
-          elif [ -n "${{ inputs.release_tag }}" ]; then
-            echo "tag=${{ inputs.release_tag }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Upload to release
-        if: steps.rel.outputs.tag != ''
-        uses: softprops/action-gh-release@v2
+  release:
+    needs: build
+    if: github.ref_type == 'tag' || inputs.release_tag != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
         with:
-          tag_name: ${{ steps.rel.outputs.tag }}
+          path: artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
           files: artifacts/*
-          fail_on_unmatched_files: false
+          fail_on_unmatched_files: true

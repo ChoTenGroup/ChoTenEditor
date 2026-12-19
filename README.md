@@ -35,7 +35,7 @@ Since I'm not very proficient in JS and similar languages, most of this project 
 
 ## Compatibility
 
-Currently compatible with Windows. Thanks to the cross-platform Electron architecture, a web-based editor, macOS, Linux, and other platforms will become available soon.
+Built with Tauri 2. The project provides Windows, macOS, and Linux desktop builds.
 
 # Desc 
 
@@ -61,8 +61,7 @@ A plugin editor that isn't very easy to use. Currently, supports the following f
 - [X] In-preview resolution of CraftEngine text tags and global variables
 - [ ] CraftEngine script editing
 - [ ] CraftEngine text parameters
-- [ ] Sertraline description editing
-- [ ] Sertraline other editing
+- [X] Sertraline 配置编辑，物品、品质、等级、类型、配方、属性、Lore 格式、合成站、脚本和监听器使用分类专用表单，未知扩展字段继续保留
 
 ## CraftEngine tooling
 
@@ -286,47 +285,21 @@ possible) and the editor indexes it once (about 30 ms for version `26.3`) to pow
   toggle each level, the search box filters on message, file, entry, key and rule id, groups
   collapse, and clicking a row opens that file in the editor and jumps to the line.
 
-  The window is a real Electron `BrowserWindow` (`checks.html`), not an overlay: the main window
-  scans and pushes the result over IPC, and the window pulls the latest payload when it opens, so a
-  window opened mid-scan still ends up with the finished list.
+  The window is a Tauri `WebviewWindow` (`checks.html`): the main window scans and sends updates
+  through Tauri events, and the window pulls the latest payload when it opens, so a window opened
+  mid-scan still ends up with the finished list.
 
-### Development scripts
+### Development
 
-The `_ce_*.js` scripts below are local regression / probe tooling: they live in the working copy only
-and are ignored by git (see `.gitignore`). The `scripts\*.js` helpers are committed.
+Install JavaScript dependencies with npm ci. Install the Rust toolchain and the Tauri system prerequisites for your platform, then use:
 
-| script | what it does |
-|---|---|
-| `node _ce_tools_test.js` (also `_ce_preview_test.js`, `_ce_font_test.js`, `_ce_formtest.js`) | headless regression tests for the tooling, preview renderer, MC font metrics and entry forms. `_ce_font_test.js` also builds a two-pack fixture project (both packs define `assets/minecraft`) and asserts multi-root resource resolution, `height`-driven font image sizing and per-cell sprite selection |
-| `node_modules\.bin\electron.cmd _ce_checks_test.js` | end-to-end test of the Checks window: builds a small fixture project, opens it through the real project loader, triggers 检查 → Debug and asserts the separate window renders the rows, the severity filter, the search box and the grouping |
-| `node _ce_glyph_probe.js [yml]` | drives the preview against a **real** CraftEngine checkout (`E:\craft-engine`) and prints, per `images:` entry, the resolved PNG, its size, and the parsed `<image:…>` geometry next to the expected values — the fastest way to check font image sizing |
-| `node scripts\gen-cekeys.js` | regenerates `ce-cekeys.js` from the CraftEngine checkout |
-| `node scripts\audit-ce-diagnostics.js` | replays every YAML block of the CraftEngine wiki through the checker and prints the remaining findings (used to drive false positives to zero) |
-| `node scripts\render-ce-preview-shots.js` | renders one shot per scene through real Chromium into `_ce_shots\01-lore-item.png` … `06-image-gallery.png` and prints per-image pixel statistics (missing-texture magenta, applied colours, shadow pixels) |
-| `node_modules\.bin\electron.cmd scripts\render-ce-glyph-shots.js` | measures font image rendering on a transparent canvas (drawn size, top offset vs the baseline, advance) and dumps the 箱子 GUI / 聊天 / 图像总览 scenes to `_ce_shots\glyph-*.png` |
-| `node_modules\.bin\electron.cmd _ce_gui_scale_pixel_test.js` | proves a font image is sampled once from source to final size: `height: 9` over an 18 px-wide source renders 9 px at 1x and **18 distinct 1px columns at 2x** (the old downscale-then-upscale path produced 9 columns of 2px blocks) |
-| `node_modules\.bin\electron.cmd _ce_guiscale_test.js` | asserts a font image's rendered pixel size equals its configured `height` × 界面尺寸 (182×140 at 1x … 728×560 at 4x) and that 自动 picks a factor in range |
-| `node _ce_srcsize_probe.js [root]` | surveys a CraftEngine pack: how many `images:` entries have a source PNG larger than `height` (the ones an intermediate downscale would have degraded) |
-| `node_modules\.bin\electron.cmd _ce_furniture_item_test.js` | builds a fixture pack and asserts an item with `behavior.type: furniture_item` is treated as furniture: the `furniture: <id>` reference resolves against the scanned `furniture:` section, an inline definition works, a dangling reference is flagged, and an element referencing a pack item renders that item's declared texture (counted in pixels) |
-| `node_modules\.bin\electron.cmd _ce_furniture_test.js` | furniture preview: parses variants/elements/hitboxes, renders the isometric scene at the configured 界面尺寸, and asserts the hitbox wireframes (blue interaction, orange shulker), seat dots, the purple external-model placeholder and the no-variants message all actually appear — plus the improvements: the block element lands exactly on the `[0,16]³` origin box (centred anchor), 45° view rotation changes the picture and the projected hitboxes, the display toggles hide wireframes/seats independently, zoom enlarges the canvas, a 6-block-tall furniture grows it, element `rotation`/`yaw`/`pitch`/quaternion render without warnings, a flat item is a vertical card that turns with the view (edge-on at 45° it disappears, at 90° you see the mirrored back) and with the element's own `yaw`, shulker `direction`+`peek`, happy_ghast 4×4×4 and the Euler/quaternion rotation conventions |
-| `node_modules\.bin\electron.cmd _ce_furniture_panel_test.js` | drives the real panel's furniture view row: the controls appear only in the furniture scene, ⟲/⟳ and `Q`/`E`/`R` change `yaw` and re-render, dragging the canvas rotates freely (Shift snaps to 15°, and the click that ends a drag does not select a hitbox), the zoom buttons update the canvas and the percentage, the hitbox checkbox clears the wireframes while the elements keep rendering, clicking a hitbox in the canvas selects it, and the status bar shows the colour legend plus the selected box's type/size |
-| `node_modules\.bin\electron.cmd _ce_real_furniture_test.js` | renders every variant of the **real** CraftEngine default pack(s) it can find on this machine (`wooden_chair`, `bench`, `flower_basket` ground/wall/ceiling, `table_lamp`; the `E:\Downloads` copy and the installed plugin copies are all scanned) and asserts there are no warnings, no blank scenes, a pick polygon per hitbox, and — comparing the ink centroid of the model against the centroid of the hitbox projections — that the model and its hitboxes are **not misaligned** (skips itself when no CE pack is installed) |
-| `node_modules\.bin\electron.cmd _ce_furn_check.js "<path to a furniture yml>"` | diagnostic for one config file: prints every variant's element anchors and model bounds (in 1/16 units), each hitbox's size/y-range in blocks, the resolved seat world positions, plus an ASCII rendering of the scene — the quickest way to check why a piece of furniture looks off |
-| `node_modules\.bin\electron.cmd _ce_tags_test.js` | tag-namespace tests: every decoration alias (`<i> <b> <u> <st> <obf> <em>`) actually applies, `<i>x<!i>y` / `</i>` / `<!/i>` all clear the style, turning the MiniMessage or CE switch off leaves that namespace's tags as literal text while the other still works, and `<click>`/`<hover>`/`<key>`/`<lang>`/`<score>`/`<nbt>`/`<selector>` no longer leak as raw text |
-| `node_modules\.bin\electron.cmd _ce_shift_layout_test.js` | asserts the 偏移 row breaks onto its own full-width line and that its controls stay on one line in the order −10 / −1 / value / +1 / +10 / insert |
-| `node_modules\.bin\electron.cmd _ce_shift_test.js` | drives the 偏移 control in the real panel: the four ±1/±10 buttons insert `<shift:N>` at the caret, a second nudge edits that same tag in place, the number box and the ±256 clamp work, and the render actually changes |
-| `node_modules\.bin\electron.cmd _ce_panel_ui_test.js` | drives the real preview panel: asserts the 界面尺寸 options, that each factor resizes the canvas, and that 自定义文字 (including a `<image:…>` tag) actually changes the render |
-| `node_modules\.bin\electron.cmd _ce_inventory_test.js` | the 背包 GUI scene against real assets: vanilla survival-inventory texture (176×166) with the hand-drawn fallback when it is missing, the 45-slot layout coordinates, the `projectGui`/`GUI_SLOT_VIEW` math (cube ⇒ up/north/east faces, depth-sorted), a 3D `stone` rendered through its baked `display.gui` transform (icon ≈14.1×15.7 logical px, several brightness levels), flat `stick` as a 1:1 texture, count badge, hover overlay, missing-item placeholder + warning |
-| `node_modules\.bin\electron.cmd _ce_inventory_panel_test.js` | drives the real panel's 背包 GUI scene: the tab exists for item entries, the canvas is 176×166 × scale, the status bar names the current slot, clicking another slot moves the item there, and the stone also renders as a 3D model inside the 容器 GUI scene |
-| `node_modules\.bin\electron.cmd _ce_window_resize_test.js` | window system: every window gets a bottom-right resize grip and a **⛶** maximize/restore button, dragging the grip resizes it (clamped to the viewport and the window's minimum), `resizable: false` / `maximizable: false` opt out, and the preview panel's window — once enlarged or maximized — re-renders its canvas at a larger automatic 界面尺寸 and keeps the chosen size when reopened. It also guards the "can't close the app/window" cases: after 12 000 window clicks the window z-index stays under the app title bar (and `elementFromPoint` on the app's ✕ still hits it), a maximized window starts below the title/menu bar so its own ✕ stays clickable, and shrinking the app window pulls open windows back into the viewport |
-| `node scripts\render-ce-scene-matrix.js` | renders the content→scene matrix — item `demo:topaz_sword`, blocks `stone_bricks` / `oak_stairs` / `chest`, and the font image `demo:star` in the 箱子 GUI and 聊天 scenes — into `_ce_shots\scene-*.png` |
+    npm start             # run the Tauri desktop app in development mode
+    npm run build         # build native bundles/installers
+    npm run tauri:check   # compile-check the Rust backend
+    npm run test:tauri-bridge
+    npm run test:lore
+    npm run test:locales
 
-Visual regression scripts need Electron (they load the editor's own renderer code):
+The frontend uses tauriAPI, provided by tauri-bridge.js over Tauri commands, events, dialogs, and webview windows.
 
-```
-node_modules\.bin\electron.cmd scripts\render-ce-scene-matrix.js
-```
-
-The matrix script is the guard for the content-aware scene mapping: a glyph entry must show up as a
-glyph inside the container GUI title and the chat lines, an item/block entry must show up as an icon
-in the hotbar slot, and a regression in either direction is visible in the output images.
+Sertraline visual editing can parse and regenerate the plugin's structured file formats: .yml, .yaml, .json, .toml, .tml, and YAML-compatible .conf files. TOML, TML, and CONF files enter the Sertraline editor only when the project or document is identified as Sertraline; ordinary TOML files receive syntax checking without Sertraline schema validation. Items, tiers, levels, types, recipes, attributes, lore formats, crafting stations, scripts, custom events, and global listeners use category specific controls, with recursive editors for nested maps and lists and preserved controls for unknown extension fields. The editor validates the structures that the Sertraline loaders require, including attribute base expressions, recipe ingredients and results, listener priorities, and custom event sources. Saving from the visual editor regenerates the structured document, so comments and original formatting should be kept in source mode when they must be preserved.

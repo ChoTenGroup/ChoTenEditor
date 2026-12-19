@@ -891,8 +891,8 @@ function setupEventListeners() {
       } else {
         if (aiCustomPromptGroup) aiCustomPromptGroup.style.display = 'none';
         // 从磁盘加载该提示词内容预览
-        if (window.electronAPI && window.electronAPI.ai && window.electronAPI.ai.loadPrompts) {
-          window.electronAPI.ai.loadPrompts().then(function(result) {
+        if (window.tauriAPI && window.tauriAPI.ai && window.tauriAPI.ai.loadPrompts) {
+          window.tauriAPI.ai.loadPrompts().then(function(result) {
             if (result.success && result.prompts[val]) {
               if (aiCustomPrompt) aiCustomPrompt.value = result.prompts[val].content || '';
             }
@@ -901,8 +901,8 @@ function setupEventListeners() {
       }
       updatePromptInfo(val, null, null);
       // 重新获取 diskPrompts 更新信息
-      if (window.electronAPI && window.electronAPI.ai && window.electronAPI.ai.loadPrompts) {
-        window.electronAPI.ai.loadPrompts().then(function(result) {
+      if (window.tauriAPI && window.tauriAPI.ai && window.tauriAPI.ai.loadPrompts) {
+        window.tauriAPI.ai.loadPrompts().then(function(result) {
           if (result.success) {
             var cfg2 = getFullConfig();
             updatePromptInfo(val, result.prompts, (cfg2.ai && cfg2.ai.customPrompts) || {});
@@ -919,8 +919,8 @@ function setupEventListeners() {
       var content = aiCustomPrompt ? aiCustomPrompt.value.trim() : '';
       if (!name) { showNotification(I18N.t('settings.promptNameRequired'), 'error'); return; }
       if (!content) { showNotification(I18N.t('settings.promptContentRequired'), 'error'); return; }
-      if (window.electronAPI && window.electronAPI.ai && window.electronAPI.ai.saveUserPrompt) {
-        window.electronAPI.ai.saveUserPrompt(name, content).then(function(result) {
+      if (window.tauriAPI && window.tauriAPI.ai && window.tauriAPI.ai.saveUserPrompt) {
+        window.tauriAPI.ai.saveUserPrompt(name, content).then(function(result) {
           if (result.success) {
             showNotification(I18N.t('settings.promptSaved'), 'success');
             loadAiPromptList();
@@ -993,8 +993,8 @@ function setupEventListeners() {
     btn.addEventListener('click', function() {
       playSound('click');
       var url = this.dataset.url;
-      if (window.electronAPI && window.electronAPI.openExternal) {
-        window.electronAPI.openExternal(url);
+      if (window.tauriAPI && window.tauriAPI.openExternal) {
+        window.tauriAPI.openExternal(url);
       } else {
         window.open(url, '_blank');
       }
@@ -1243,8 +1243,8 @@ async function loadBackgroundList() {
   if (!bgAppPath) {
     // 获取应用路径
     try {
-      if (window.electronAPI && window.electronAPI.getAppPath) {
-        bgAppPath = await window.electronAPI.getAppPath();
+      if (window.tauriAPI && window.tauriAPI.getAppPath) {
+        bgAppPath = await window.tauriAPI.getAppPath();
       }
     } catch (e) {
       console.warn('[SETTINGS] 无法获取应用路径:', e);
@@ -1257,7 +1257,7 @@ async function loadBackgroundList() {
 
   // 读取 background 目录
   try {
-    const result = await window.electronAPI.readdir(bgAppPath + '\\background');
+    const result = await window.tauriAPI.readdir(bgAppPath + '/background');
     if (result.success) {
       const imageExts = ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp'];
       bgImages = result.files
@@ -1370,10 +1370,10 @@ function applyBackgroundPreview() {
 }
 
 async function uploadBackground() {
-  if (!window.electronAPI) return;
+  if (!window.tauriAPI) return;
 
   try {
-    const paths = await window.electronAPI.openFile({
+    const paths = await window.tauriAPI.openFile({
       properties: ['openFile'],
       filters: [
         { name: I18N.t('settings.imageFilter'), extensions: ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp'] }
@@ -1386,8 +1386,8 @@ async function uploadBackground() {
     const filename = srcPath.split(/[\\/]/).pop();
 
     // 复制到 background 目录
-    const destPath = bgAppPath + '\\background\\' + filename;
-    const result = await window.electronAPI.copyFile(srcPath, destPath);
+    const destPath = bgAppPath + '/background/' + filename;
+    const result = await window.tauriAPI.copyFile(srcPath, destPath);
 
     if (result.success) {
       // 刷新列表并选中
@@ -1552,8 +1552,8 @@ function loadAiPromptList() {
   var cfg = getFullConfig();
   var customPrompts = (cfg.ai && cfg.ai.customPrompts) || {};
 
-  if (window.electronAPI && window.electronAPI.ai && window.electronAPI.ai.loadPrompts) {
-    window.electronAPI.ai.loadPrompts().then(function(result) {
+  if (window.tauriAPI && window.tauriAPI.ai && window.tauriAPI.ai.loadPrompts) {
+    window.tauriAPI.ai.loadPrompts().then(function(result) {
       if (result.success) {
         renderPromptList(result.prompts, customPrompts);
         populatePromptSelect(result.prompts, customPrompts);
@@ -1616,8 +1616,8 @@ function renderPromptList(diskPrompts, localCustom) {
       btn.addEventListener('click', async function() {
         var name = this.dataset.name;
         if (!(await UI.confirm({ message: I18N.t('settings.deletePromptConfirm', {name: name}) }))) return;
-        if (window.electronAPI && window.electronAPI.ai && window.electronAPI.ai.deleteUserPrompt) {
-          window.electronAPI.ai.deleteUserPrompt(name).then(function(r) {
+        if (window.tauriAPI && window.tauriAPI.ai && window.tauriAPI.ai.deleteUserPrompt) {
+          window.tauriAPI.ai.deleteUserPrompt(name).then(function(r) {
             if (r.success) {
               showNotification(I18N.t('settings.promptDeleted'), 'success');
               loadAiPromptList();
@@ -2076,9 +2076,9 @@ console.log('[SETTINGS] settings.js 已加载');
 function bindCEToolEvents() {
   if (mcAssetsBrowseBtn) {
     mcAssetsBrowseBtn.addEventListener('click', async function () {
-      if (!window.electronAPI || !window.electronAPI.openDirectory) return;
+      if (!window.tauriAPI || !window.tauriAPI.openDirectory) return;
       try {
-        const res = await window.electronAPI.openDirectory();
+        const res = await window.tauriAPI.openDirectory();
         const dir = Array.isArray(res) ? res[0] : res;
         if (!dir) return;
         let p = String(dir).replace(/\\/g, '/').replace(/\/+$/, '');
@@ -2104,7 +2104,7 @@ function bindCEToolEvents() {
 
 // 在给定目录下寻找 assets 目录 (最多下探 3 层, 兼容 versions/<v>/<v>/assets)
 async function findAssetsDir(base) {
-  const api = window.electronAPI;
+  const api = window.tauriAPI;
   if (!api || !api.readdir) return null;
   const norm = String(base).replace(/\\/g, '/').replace(/\/+$/, '');
   if (/\/assets$/.test(norm)) return norm;
@@ -2127,7 +2127,7 @@ async function findAssetsDir(base) {
 // 检测资源目录并显示索引状态
 async function detectMinecraftAssets(silentMissing) {
   if (!mcAssetsStatusEl) return;
-  const api = window.electronAPI;
+  const api = window.tauriAPI;
   if (!api || !api.mc) {
     mcAssetsStatusEl.textContent = I18N.t('settings.mcAssetsUnavailable');
     return;

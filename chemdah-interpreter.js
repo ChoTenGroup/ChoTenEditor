@@ -95,10 +95,10 @@ window.ChemdahInterpreter = (() => {
   async function detectProjectTypes(projectPath) {
     const result = { hasConversation: false, hasQuest: false, types: [] };
 
-    if (!projectPath || !window.electronAPI) return result;
+    if (!projectPath || !window.tauriAPI) return result;
 
     try {
-      const entries = await window.electronAPI.readdir(projectPath);
+      const entries = await window.tauriAPI.readdir(projectPath);
       if (!entries.success) return result;
 
       for (const f of entries.files) {
@@ -1772,7 +1772,7 @@ window.ChemdahInterpreter = (() => {
   /** 从用户数据目录加载思维导图节点位置缓存 */
   function _loadMindMapCache(containerEl) {
     var filePath = containerEl._cvFilePath;
-    if (!filePath || !window.electronAPI) return Promise.resolve(null);
+    if (!filePath || !window.tauriAPI) return Promise.resolve(null);
     var key = _hashPath(filePath);
 
     // 尝试从内存缓存读取
@@ -1781,9 +1781,9 @@ window.ChemdahInterpreter = (() => {
     }
 
     // 异步加载（返回 Promise）
-    return window.electronAPI.ai.getUserDataPath().then(function (userDataPath) {
+    return window.tauriAPI.ai.getUserDataPath().then(function (userDataPath) {
       var cachePath = userDataPath + '/mindmap-cache/' + key + '.json';
-      return window.electronAPI.readFile(cachePath).then(function (result) {
+      return window.tauriAPI.readFile(cachePath).then(function (result) {
         if (result && result.success && result.content) {
           try {
             var data = JSON.parse(result.content);
@@ -1802,7 +1802,7 @@ window.ChemdahInterpreter = (() => {
   /** 保存思维导图节点位置到用户数据目录缓存 */
   function _saveMindMapCache(containerEl, nodes) {
     var filePath = containerEl._cvFilePath;
-    if (!filePath || !nodes || !window.electronAPI) return;
+    if (!filePath || !nodes || !window.tauriAPI) return;
     var key = _hashPath(filePath);
 
     // 保存到内存缓存
@@ -1815,18 +1815,18 @@ window.ChemdahInterpreter = (() => {
     window._mmCache[key] = positions;
 
     // 异步写入文件
-    window.electronAPI.ai.getUserDataPath().then(function (userDataPath) {
+    window.tauriAPI.ai.getUserDataPath().then(function (userDataPath) {
       var cacheDir = userDataPath + '/mindmap-cache';
       var cachePath = cacheDir + '/' + key + '.json';
       // 确保目录存在
-      window.electronAPI.mkdir(cacheDir).then(function () {
-        window.electronAPI.writeFile(cachePath, JSON.stringify({
+      window.tauriAPI.mkdir(cacheDir).then(function () {
+        window.tauriAPI.writeFile(cachePath, JSON.stringify({
           version: 1,
           positions: positions,
         }));
       }).catch(function () {
         // mkdir 可能已存在，尝试直接写
-        window.electronAPI.writeFile(cachePath, JSON.stringify({
+        window.tauriAPI.writeFile(cachePath, JSON.stringify({
           version: 1,
           positions: positions,
         }));
@@ -4540,6 +4540,10 @@ window.ChemdahInterpreter = (() => {
     if (hasCE) {
       typeLabels.craftengine = I18N.t('editor.typeCraftEngine');
     }
+    const hasSR = typeof SertralineInterpreter !== 'undefined';
+    if (hasSR) {
+      typeLabels.sertraline = I18N.t('editor.typeSertraline');
+    }
 
     modal.innerHTML = `
       <div class="cv-modal-content">
@@ -4553,6 +4557,7 @@ window.ChemdahInterpreter = (() => {
             <option value="conversation" ${detectedType === 'conversation' ? 'selected' : ''}>${I18N.t('chemdah.typeConversation')}</option>
             <option value="quest" ${detectedType === 'quest' ? 'selected' : ''}>${I18N.t('chemdah.typeQuest')}</option>
             ${hasCE ? `<option value="craftengine" ${detectedType === 'craftengine' ? 'selected' : ''}>${I18N.t('editor.typeCraftEngine')}</option>` : ''}
+            ${hasSR ? `<option value="sertraline" ${detectedType === 'sertraline' ? 'selected' : ''}>${I18N.t('editor.typeSertraline')}</option>` : ''}
           </select>
         </div>
         <div class="cv-modal-field">
@@ -4705,7 +4710,15 @@ window.ChemdahInterpreter = (() => {
         ChemdahInterpreter.showTypeSelector(filePath, 'unknown', function (type, scope) {
           if (type) {
             document.getElementById('visual-editor').innerHTML = '<div class="cv-empty">' + I18N.t('chemdah.rendering') + '</div>';
-            ChemdahInterpreter.render(filePath, document.getElementById('source-editor').textContent || window.codeMirrorEditor.getValue(), document.getElementById('visual-editor'), { forceType: type });
+            var source = document.getElementById('source-editor').textContent || window.codeMirrorEditor.getValue();
+            var target = document.getElementById('visual-editor');
+            if (type === 'sertraline' && window.SertralineInterpreter) {
+              window.SertralineInterpreter.render(filePath, source, target, { forceType: type });
+            } else if (type === 'craftengine' && window.CraftEngineInterpreter) {
+              window.CraftEngineInterpreter.render(filePath, source, target, { forceType: type });
+            } else {
+              ChemdahInterpreter.render(filePath, source, target, { forceType: type });
+            }
           }
         });
       });

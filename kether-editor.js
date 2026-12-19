@@ -1817,9 +1817,9 @@
       state.onConfirm(code);
       overlay.remove();
     };
-    h.querySelector('#ke-win-minimize').onclick = () => { if (window.electronAPI) window.electronAPI.minimize(); };
-    h.querySelector('#ke-win-maximize').onclick = () => { if (window.electronAPI) window.electronAPI.maximize(); };
-    h.querySelector('#ke-win-close').onclick = () => { if (window.electronAPI) window.electronAPI.close(); };
+    h.querySelector('#ke-win-minimize').onclick = () => { if (window.tauriAPI) window.tauriAPI.minimize(); };
+    h.querySelector('#ke-win-maximize').onclick = () => { if (window.tauriAPI) window.tauriAPI.maximize(); };
+    h.querySelector('#ke-win-close').onclick = () => { if (window.tauriAPI) window.tauriAPI.close(); };
   }
 
   function switchMode(overlay, state) {

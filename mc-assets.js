@@ -1,4 +1,4 @@
-/* ChoTenEditor Minecraft 资源索引模块（纯 Node，无 electron 依赖，可独立 require 测试）
+/* ChoTenEditor Minecraft 资源索引模块（纯 Node，无桌面运行时依赖，可独立 require 测试）
  *
  * 用途: 为 CraftEngine 编辑器的补全 (picker) 与预览 (preview) 提供原版资源索引。
  * 输入是一个「资源命名空间目录」，即形如 <assets>/minecraft 或

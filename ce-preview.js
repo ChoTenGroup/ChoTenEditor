@@ -1,5 +1,5 @@
 /* ChoTenEditor Minecraft 风格预览渲染器
- * 依赖(全部可选, 缺失时自动降级): window.CEMCAssets / window.electronAPI.mc / window.I18N / jsyaml
+ * 依赖(全部可选, 缺失时自动降级): window.CEMCAssets / window.tauriAPI.mc / window.I18N / jsyaml
  *
  * 能力:
  *   1) MC 位图字体引擎: 读取原版 font provider(reference/bitmap/space), 支持
@@ -271,7 +271,7 @@
 
   // ---------------- 原版字体加载 ----------------
   function mcApi() {
-    var a = root.electronAPI;
+    var a = root.tauriAPI;
     return a && a.mc ? a.mc : null;
   }
   function readText(p) {
@@ -1325,7 +1325,7 @@
   }
 
   // zip 读取: EOCD/中央目录/LFH 定位第一个 .hex 条目; method 0 直取, method 8
-  // 走 DecompressionStream('deflate-raw') (Electron 41 / Chromium 134 可用)。
+  // 走 WebView 提供的 DecompressionStream('deflate-raw')。
   async function unzipHexEntry(dataUrl) {
     var resp = await fetch(dataUrl);
     var buf = new Uint8Array(await resp.arrayBuffer());
@@ -2032,12 +2032,12 @@
     return null;
   }
   function readTextFile(p) {
-    var a = root.electronAPI;
+    var a = root.tauriAPI;
     if (!a || !a.readFile) return Promise.resolve(null);
     return a.readFile(p).then(function (r) { return (r && r.success) ? r.content : null; }).catch(function () { return null; });
   }
   function listDir(p) {
-    var a = root.electronAPI;
+    var a = root.tauriAPI;
     if (!a || !a.readdir) return Promise.resolve([]);
     return a.readdir(p).then(function (r) { return (r && r.success) ? r.files : []; }).catch(function () { return []; });
   }

@@ -199,12 +199,12 @@
   // ============ 工程根回溯（渲染层经 IPC） ============
   var _projectCache = Object.create(null); // dir -> Promise
   function resolveProjectRoot(filePath) {
-    if (!filePath || !ROOT.electronAPI || !ROOT.electronAPI.ce) {
+    if (!filePath || !ROOT.tauriAPI || !ROOT.tauriAPI.ce) {
       return Promise.resolve({ found: false });
     }
     var dir = filePath.replace(/\\/g, '/').replace(/\/[^/]*$/, '');
     if (_projectCache[dir]) return _projectCache[dir];
-    var p = ROOT.electronAPI.ce.resolveProjectRoot(filePath).catch(function () { return { found: false }; });
+    var p = ROOT.tauriAPI.ce.resolveProjectRoot(filePath).catch(function () { return { found: false }; });
     if (Object.keys(_projectCache).length > 50) {
       var oldest = Object.keys(_projectCache)[0];
       delete _projectCache[oldest];
@@ -223,13 +223,13 @@
   async function detectProjectTypes(projectPath) {
     var result = { isCraftEngine: false, namespace: null };
     if (!projectPath || typeof projectPath !== 'string') return result;
-    if (!ROOT.electronAPI || !ROOT.electronAPI.readdir) return result;
+    if (!ROOT.tauriAPI || !ROOT.tauriAPI.readdir) return result;
     if (_projectTypesCache.path === projectPath && _projectTypesCache.result) return _projectTypesCache.result;
 
     var normPath = String(projectPath).replace(/\\/g, '/').replace(/\/+$/, '');
     var readHead = async function (p) {
       try {
-        var r = await ROOT.electronAPI.readFile(p);
+        var r = await ROOT.tauriAPI.readFile(p);
         if (r && r.success && typeof r.content === 'string') {
           return r.content.slice(0, 4096);
         }
@@ -238,7 +238,7 @@
     };
 
     try {
-      var entries = await ROOT.electronAPI.readdir(normPath);
+      var entries = await ROOT.tauriAPI.readdir(normPath);
       if (entries && entries.success && Array.isArray(entries.files)) {
         var names = {};
         for (var i = 0; i < entries.files.length; i++) names[entries.files[i].name] = entries.files[i];
@@ -254,7 +254,7 @@
         //    即使 b) 已命中 (插件根), 也继续扫 namespace —— b) 只证插件在, 不给命名空间。
         if (names['resources'] && names['resources'].isDirectory) {
           try {
-            var resEntries = await ROOT.electronAPI.readdir(normPath + '/resources');
+            var resEntries = await ROOT.tauriAPI.readdir(normPath + '/resources');
             if (resEntries && resEntries.success && Array.isArray(resEntries.files)) {
               for (var j = 0; j < resEntries.files.length; j++) {
                 var packDir = resEntries.files[j];
@@ -269,7 +269,7 @@
                   break;
                 }
                 // a2) 无 pack.yml: 看包内是否有 configuration(s)/ 或 resourcepack/ 特征目录
-                var packEntries = await ROOT.electronAPI.readdir(packBase);
+                var packEntries = await ROOT.tauriAPI.readdir(packBase);
                 if (packEntries && packEntries.success && Array.isArray(packEntries.files)) {
                   var pkNames = {};
                   for (var k = 0; k < packEntries.files.length; k++) pkNames[packEntries.files[k].name] = packEntries.files[k];
@@ -1027,7 +1027,7 @@
   function _ceElemLocate(filePath) {
     var cfg = _ceElemConfigDir(filePath);
     if (cfg) return Promise.resolve(cfg);
-    var api = ROOT.electronAPI;
+    var api = ROOT.tauriAPI;
     if (!api || !api.readdir) return Promise.resolve(null);
     var parts = String(filePath || '').replace(/\\/g, '/').split('/');
     if (parts.length < 3) return Promise.resolve(null);
@@ -1173,7 +1173,7 @@
     if (_ceElemCache[configDir]) return;
     var rec = { state: 'loading', data: null, namespace: _sfCurNamespace({ file: configDir + '/file.yml' }) };
     _ceElemCache[configDir] = rec;
-    var api = ROOT.electronAPI;
+    var api = ROOT.tauriAPI;
     if (!api || !api.readdir || !api.readFile) {
       rec.state = 'done';
       _ceElemFire(rec);
@@ -1256,7 +1256,7 @@
   }
   // 扫描 resources 根下所有命名空间目录 (含 configuration(s) 子目录的才扫描)
   function _ceElemStartSiblings(resRoot) {
-    var api = ROOT.electronAPI;
+    var api = ROOT.tauriAPI;
     if (!api || !api.readdir) return;
     api.readdir(resRoot).then(function (res) {
       if (!res || !res.success) return;
@@ -4862,20 +4862,16 @@
       mainHtml = '<div class="ce-empty">' + _escHtml(_t('craftengine.selectEntry')) + '</div>';
     }
 
-    containerEl.innerHTML =
-      '<div class="ce-container">' +
-      '<div class="ce-header">' +
-      '<div class="ce-badge" id="ce-owner-badge">' + _escHtml(_t('craftengine.ownerLoading')) + '</div>' +
-      '<div class="ce-toolbar">' +
+    var shellToolbar =
       '<button class="cv-btn cv-btn-secondary" data-action="ce-sync">' + _escHtml(_t('craftengine.syncToSource')) + '</button>' +
       '<button class="cv-btn cv-btn-secondary ce-diag-btn" data-action="ce-diag-open" data-tip="' + _escHtml(_tf('diagnostics.openPanel', '配置检查')) + '"><span id="ce-diag-badge" class="ce-diag-badge ce-diag-badge-none">✓</span> ' + _escHtml(_tf('diagnostics.title', '配置检查')) + '</button>' +
-      '<label class="ce-autosync"><input type="checkbox" id="ce-autosync"' + (ROOT.__keAutoSync ? ' checked' : '') + '> ' + _escHtml(_t('craftengine.autoSync')) + '</label>' +
-      '</div></div>' +
-      '<div class="ce-layout">' +
-      '<div class="ce-sections">' + secHtml + '</div>' +
-      '<div class="ce-entry-list">' + '<div class="ce-entry-scroll">' + entryHtml + '</div>' + addBtnHtml + '</div>' +
-      '<div class="ce-main">' + mainHtml + '</div>' +
-      '</div></div>';
+      '<label class="ce-autosync"><input type="checkbox" id="ce-autosync"' + (ROOT.__keAutoSync ? ' checked' : '') + '> ' + _escHtml(_t('craftengine.autoSync')) + '</label>';
+    var shellMain = mainHtml;
+    if (ROOT.VisualEditorShell && ROOT.VisualEditorShell.render) {
+      ROOT.VisualEditorShell.render(containerEl, { badgeId: 'ce-owner-badge', badge: _escHtml(_t('craftengine.ownerLoading')), toolbar: shellToolbar, sections: secHtml, entries: entryHtml, entryFooter: addBtnHtml, main: shellMain });
+    } else {
+      containerEl.innerHTML = '<div class="ce-container"><div class="ce-header"><div class="ce-badge" id="ce-owner-badge">' + _escHtml(_t('craftengine.ownerLoading')) + '</div><div class="ce-toolbar">' + shellToolbar + '</div></div><div class="ce-layout"><div class="ce-sections">' + secHtml + '</div><div class="ce-entry-list"><div class="ce-entry-scroll">' + entryHtml + '</div>' + addBtnHtml + '</div><div class="ce-main">' + shellMain + '</div></div></div>';
+    }
 
     // 同 section 内重建时恢复条目列表滚动位置
     if (ui.section === prevSection && prevScroll > 0) {
@@ -6252,8 +6248,8 @@
     onDone: _ceElemOnDone,
     fileKeys: _ceElemFileKeys,
   };
-  if (ROOT.electronAPI && ROOT.electronAPI.preview && ROOT.electronAPI.preview.onFromWindow) {
-    ROOT.electronAPI.preview.onFromWindow(function (message) {
+  if (ROOT.tauriAPI && ROOT.tauriAPI.preview && ROOT.tauriAPI.preview.onFromWindow) {
+    ROOT.tauriAPI.preview.onFromWindow(function (message) {
       if (!message || message.action !== 'editLore' || !message.request) return;
       if (!_ceOpenPreviewLore(message.request) && typeof ROOT.updateStatus === 'function')
         ROOT.updateStatus(_tf('preview.loreUnavailable', '条目或 Lore 已改变，请从当前条目重新打开预览。'));

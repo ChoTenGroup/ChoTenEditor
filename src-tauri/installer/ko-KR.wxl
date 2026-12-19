@@ -1,0 +1,6 @@
+<WixLocalization Culture="ko-kr" xmlns="http://schemas.microsoft.com/wix/2006/localization">
+  <String Id="LaunchApp">ChoTenEditor 실행</String>
+  <String Id="DowngradeErrorMessage">더 최신 버전의 ChoTenEditor가 이미 설치되어 있습니다.</String>
+  <String Id="InstallAppFeature">ChoTenEditor를 설치합니다.</String>
+  <String Id="PathEnvVarFeature">시스템 환경 변수 PATH에 ChoTenEditor 설치 폴더를 추가합니다.</String>
+</WixLocalization>

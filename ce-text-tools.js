@@ -13,7 +13,7 @@
   }
   function emptyProject() { return { images: {}, globals: {}, langs: {} }; }
   async function loadProject(options, reload) {
-    var api = root.electronAPI && root.electronAPI.ce;
+    var api = root.tauriAPI && root.tauriAPI.ce;
     var preview = root.CEPreview;
     var file = options.file;
     // Only the current form may select the shared assets index. Do this before

@@ -3,7 +3,6 @@ node_modules/.package-lock.json
 release/
 src-tauri/target/
 dist-tauri/
-electron.exe
 
 # Claude Code worktree artifacts
 .claude/worktrees/

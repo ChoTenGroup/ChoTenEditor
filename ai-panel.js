@@ -26,8 +26,8 @@ var AIPanel = (function() {
 
   function close() {
     if (_overlay) { _overlay.style.display = 'none'; }
-    if (window.electronAPI && window.electronAPI.ai) {
-      window.electronAPI.ai.removeListeners();
+    if (window.tauriAPI && window.tauriAPI.ai) {
+      window.tauriAPI.ai.removeListeners();
     }
   }
 
@@ -102,7 +102,7 @@ var AIPanel = (function() {
     document.getElementById('ai-btn-close').onclick = close;
     document.getElementById('ai-btn-clear').onclick = clearConversation;
     document.getElementById('ai-btn-settings').onclick = function() {
-      if (window.electronAPI && window.electronAPI.openExternal) {
+      if (window.tauriAPI && window.tauriAPI.openExternal) {
         // 打开设置窗口
         try {
           var settingsWin = window.open('settings.html' + (window.I18N && I18N.lang ? '?lang=' + encodeURIComponent(I18N.lang) : ''), '_blank');
@@ -147,8 +147,8 @@ var AIPanel = (function() {
   // ============================================
 
   function loadPromptsFromDisk() {
-    if (window.electronAPI && window.electronAPI.ai && window.electronAPI.ai.loadPrompts) {
-      window.electronAPI.ai.loadPrompts().then(function(result) {
+    if (window.tauriAPI && window.tauriAPI.ai && window.tauriAPI.ai.loadPrompts) {
+      window.tauriAPI.ai.loadPrompts().then(function(result) {
         if (result.success) {
           _promptCache = result.prompts || {};
         }
@@ -259,10 +259,10 @@ var AIPanel = (function() {
     var msgEl = addAIMessage('');
 
     // 设置监听
-    if (window.electronAPI && window.electronAPI.ai) {
-      window.electronAPI.ai.removeListeners();
+    if (window.tauriAPI && window.tauriAPI.ai) {
+      window.tauriAPI.ai.removeListeners();
 
-      window.electronAPI.ai.onChunk(function(chunk) {
+      window.tauriAPI.ai.onChunk(function(chunk) {
         var contentEl = msgEl.querySelector('.ai-msg-content');
         if (contentEl) {
           var text = contentEl.textContent + chunk;
@@ -273,7 +273,7 @@ var AIPanel = (function() {
         scrollToBottom();
       });
 
-      window.electronAPI.ai.onDone(function(content) {
+      window.tauriAPI.ai.onDone(function(content) {
         _isStreaming = false;
         setStatus('就绪');
         setSendingState(false);
@@ -285,30 +285,30 @@ var AIPanel = (function() {
         if (contentEl) parseFileOps(content, contentEl);
         // 渲染文件操作
         renderFileOps();
-        window.electronAPI.ai.removeListeners();
+        window.tauriAPI.ai.removeListeners();
       });
 
-      window.electronAPI.ai.onError(function(errMsg) {
+      window.tauriAPI.ai.onError(function(errMsg) {
         _isStreaming = false;
         setStatus('错误');
         setSendingState(false);
         var contentEl = msgEl.querySelector('.ai-msg-content');
         if (contentEl) contentEl.textContent = '⚠️ ' + errMsg;
-        window.electronAPI.ai.removeListeners();
+        window.tauriAPI.ai.removeListeners();
       });
 
       // 发送请求
-      window.electronAPI.ai.chat(config, messages).catch(function(err) {
+      window.tauriAPI.ai.chat(config, messages).catch(function(err) {
         console.error('[AI] 请求失败:', err);
         _isStreaming = false;
         setStatus('错误');
         setSendingState(false);
         var contentEl = msgEl.querySelector('.ai-msg-content');
         if (contentEl) contentEl.textContent = '⚠️ 请求失败: ' + err.message;
-        window.electronAPI.ai.removeListeners();
+        window.tauriAPI.ai.removeListeners();
       });
     } else {
-      msgEl.querySelector('.ai-msg-content').textContent = '⚠️ AI 功能不可用（electronAPI未加载）';
+      msgEl.querySelector('.ai-msg-content').textContent = '⚠️ AI 功能不可用（tauriAPI未加载）';
       _isStreaming = false;
       setStatus('错误');
       setSendingState(false);
@@ -319,8 +319,8 @@ var AIPanel = (function() {
     _isStreaming = false;
     setStatus('已停止');
     setSendingState(false);
-    if (window.electronAPI && window.electronAPI.ai) {
-      window.electronAPI.ai.removeListeners();
+    if (window.tauriAPI && window.tauriAPI.ai) {
+      window.tauriAPI.ai.removeListeners();
     }
   }
 
@@ -451,8 +451,8 @@ var AIPanel = (function() {
   }
 
   function executeFileOp(op) {
-    if (!window.electronAPI) {
-      addSystemMessage('❌ 文件操作失败: electronAPI 不可用');
+    if (!window.tauriAPI) {
+      addSystemMessage('❌ 文件操作失败: tauriAPI 不可用');
       return;
     }
 
@@ -467,7 +467,7 @@ var AIPanel = (function() {
     var fullPath = basePath + '/' + op.path;
 
     if (op.type === 'create') {
-      window.electronAPI.writeFile(fullPath, op.content).then(function(result) {
+      window.tauriAPI.writeFile(fullPath, op.content).then(function(result) {
         if (result.success) {
           addSystemMessage('✅ 已创建: ' + op.path);
         } else {
@@ -475,7 +475,7 @@ var AIPanel = (function() {
         }
       }).catch(function(err) { addSystemMessage('❌ 创建文件异常: ' + err.message); });
     } else if (op.type === 'edit') {
-      window.electronAPI.writeFile(fullPath, op.content).then(function(result) {
+      window.tauriAPI.writeFile(fullPath, op.content).then(function(result) {
         if (result.success) {
           addSystemMessage('✅ 已编辑: ' + op.path);
         } else {
@@ -483,7 +483,7 @@ var AIPanel = (function() {
         }
       }).catch(function(err) { addSystemMessage('❌ 编辑文件异常: ' + err.message); });
     } else if (op.type === 'delete') {
-      window.electronAPI.deleteFile(fullPath).then(function(result) {
+      window.tauriAPI.deleteFile(fullPath).then(function(result) {
         if (result.success) {
           addSystemMessage('✅ 已删除: ' + op.path);
         } else {

@@ -11,7 +11,7 @@ const mcAssets = require(path.join(ROOT, 'mc-assets.js'));
 const MC_ROOT = 'E:\\MC\\Windose\\.minecraft\\versions\\26.3\\26.3\\assets';
 const WIKI = 'E:\\craft-engine-WIKI\\docs';
 
-const electronAPI = {
+const tauriAPI = {
   readdir: async (p) => { try { const es = await fs.promises.readdir(p, { withFileTypes: true }); return { success: true, files: es.map(e => ({ name: e.name, isDirectory: e.isDirectory(), path: path.join(p, e.name) })) }; } catch (e) { return { success: false }; } },
   readFile: async (p) => { try { return { success: true, content: await fs.promises.readFile(p, 'utf-8') }; } catch (e) { return { success: false }; } },
   ce: { resolveProjectRoot: async () => ({ found: false }) },
@@ -26,7 +26,7 @@ const electronAPI = {
 };
 const sb = {
   console, Promise, setTimeout, clearTimeout, JSON, Math, Date, Object, Array, String, Number, Boolean, RegExp, Error, Map, Set,
-  jsyaml: require('js-yaml'), require, electronAPI,
+  jsyaml: require('js-yaml'), require, tauriAPI,
   document: { createElement: () => ({ style: {} }), body: { classList: { contains: () => true, add() {}, remove() {}, toggle() {} } }, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener() {}, removeEventListener() {} },
   localStorage: { _d: {}, getItem(k) { return this._d[k] || null; }, setItem() {}, removeItem() {} },
   I18N: { lang: 'zh_cn', t: (k) => k },

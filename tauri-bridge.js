@@ -1,29 +1,60 @@
-/* Tauri 2 compatibility bridge.
- * Keeps the renderer-facing electronAPI name during the migration so the
- * existing editor UI can be moved incrementally. Electron preload wins when
- * the app is still launched with Electron.
- */
+/* Desktop API adapter backed by Tauri 2 commands, dialogs, events, and windows. */
 (function () {
   'use strict';
-  if (window.electronAPI || !window.__TAURI__ || !window.__TAURI__.core) return;
+  if (window.tauriAPI || !window.__TAURI__ || !window.__TAURI__.core) return;
 
   const invoke = window.__TAURI__.core.invoke;
   const dialog = window.__TAURI__.dialog;
+  const events = window.__TAURI__.event;
+  const windows = window.__TAURI__.webviewWindow;
+  const currentWindow = window.__TAURI__.window && window.__TAURI__.window.getCurrentWindow();
   const call = (command, args) => invoke(command, args || {});
   const fsCall = (command, args) => call(command, args).catch(function (error) {
     return { success: false, error: String(error && error.message || error) };
   });
   const asArray = (value) => value == null ? [] : (Array.isArray(value) ? value : [value]);
+  function dialogOptions(options, defaults) {
+    const source = Object.assign({}, defaults || {}, options || {});
+    const result = {};
+    ['title', 'defaultPath', 'filters'].forEach(function (key) { if (source[key] != null) result[key] = source[key]; });
+    result.directory = source.directory === true || (Array.isArray(source.properties) && source.properties.includes('openDirectory'));
+    result.multiple = source.multiple === true || (Array.isArray(source.properties) && source.properties.includes('multiSelections'));
+    return result;
+  }
+  const listeners = new Map();
+  function subscribe(key, eventName, callback) {
+    const old = listeners.get(key);
+    if (old) old();
+    if (!events || !events.listen) return;
+    const token = {};
+    listeners.set(key, token);
+    events.listen(eventName, function (event) { callback(event.payload); })
+      .then(function (unlisten) {
+        if (listeners.get(key) !== token) { unlisten(); return; }
+        listeners.set(key, unlisten);
+      });
+  }
+  function openChild(label, title, url, width, height, minWidth, minHeight) {
+    if (!windows || !windows.WebviewWindow) return null;
+    const existing = windows.WebviewWindow.getByLabel(label);
+    if (existing) { existing.setFocus(); return existing; }
+    return new windows.WebviewWindow(label, {
+      url: url, title: title, width: width, height: height,
+      minWidth: minWidth, minHeight: minHeight, decorations: true, resizable: true
+    });
+  }
+  let previewPayload = null;
+  let checksPayload = null;
 
   const api = {
     openDirectory: () => dialog && dialog.open
-      ? dialog.open({ directory: true, multiple: false }).then(asArray)
+      ? dialog.open(dialogOptions({}, { directory: true, multiple: false })).then(asArray)
       : call('open_directory').then(asArray),
     openFile: (options) => dialog && dialog.open
-      ? dialog.open(Object.assign({ multiple: true }, options || {})).then(asArray)
+      ? dialog.open(dialogOptions(options, { multiple: true })).then(asArray)
       : call('open_file').then(asArray),
     saveFile: (options) => dialog && dialog.save
-      ? dialog.save(options || {})
+      ? dialog.save(dialogOptions(options, { directory: false, multiple: false }))
       : call('save_file'),
     readFile: (filePath) => fsCall('read_file', { path: filePath }),
     writeFile: (filePath, content) => fsCall('write_file', { path: filePath, content }),
@@ -37,23 +68,30 @@
     showItemInFolder: (filePath) => fsCall('show_item_in_folder', { path: filePath }),
     getAppPath: () => call('app_path'),
     listFonts: () => fsCall('list_fonts'),
-    appVersion: '1.3.3',
+    appVersion: '1.4.0',
 
     minimize: () => call('window_minimize'),
     maximize: () => call('window_maximize'),
     close: () => call('window_close'),
-    openDevTools: () => Promise.resolve(),
-    toggleDevTools: () => Promise.resolve(),
+    openDevTools: () => call('window_open_devtools'),
+    toggleDevTools: () => call('window_toggle_devtools'),
     isMaximized: () => call('window_is_maximized'),
     openExternal: (url) => fsCall('open_external', { url }),
-    onBeforeClose: () => {},
-    confirmClose: () => call('window_close'),
+    onBeforeClose: (callback) => {
+      if (currentWindow && currentWindow.onCloseRequested) {
+        currentWindow.onCloseRequested(function (event) {
+          event.preventDefault();
+          callback();
+        });
+      }
+    },
+    confirmClose: () => call('window_confirm_close'),
 
     ce: {
       resolveProjectRoot: (filePath) => call('resolve_project_root', { filePath }),
-      loreImages: () => Promise.resolve({ success: false, error: 'Tauri migration pending' }),
-      saveLoreVariants: () => Promise.resolve({ success: false, error: 'Tauri migration pending' }),
-      finishLoreSave: () => Promise.resolve({ success: false, error: 'Tauri migration pending' })
+      loreImages: (file, lang) => call('lore_images', { file, lang }),
+      saveLoreVariants: (payload) => call('save_lore_variants', { payload }),
+      finishLoreSave: (id, applied) => call('finish_lore_save', { id, applied })
     },
     mc: {
       scanAssets: (root) => call('scan_assets', { root }),
@@ -64,45 +102,107 @@
       detectRoots: () => call('detect_asset_roots')
     },
     preview: {
-      openWindow: () => Promise.resolve(false),
-      updateWindow: () => Promise.resolve(false),
-      editLore: () => Promise.resolve(false),
-      getPayload: () => Promise.resolve(null),
-      closeWindow: () => Promise.resolve(false),
-      isWindowOpen: () => Promise.resolve(false),
-      onFromWindow: () => {}, onClosed: () => {}, onUpdate: () => {}
+      openWindow: async (payload) => {
+        if (payload) previewPayload = payload;
+        await call('set_preview_payload', { payload: previewPayload });
+        return !!openChild('preview', 'MC Preview — ChoTenEditor', 'ce-preview-window.html', 880, 700, 420, 320);
+      },
+      updateWindow: async (payload, matchEntry) => {
+        if (matchEntry) {
+          const a = previewPayload, b = payload;
+          if (!a || !b || a.loreEntryId !== b.loreEntryId || a.file !== b.file ||
+              a.section !== b.section || a.entryKey !== b.entryKey) return { ok: false };
+          payload = Object.assign({}, payload, { scene: a.scene });
+        }
+        previewPayload = payload || null;
+        return { ok: await call('update_preview_payload', { payload: previewPayload }) };
+      },
+      editLore: (request) => call('preview_edit_lore', { request }),
+      getPayload: () => call('get_preview_payload'),
+      closeWindow: () => {
+        const child = windows && windows.WebviewWindow && windows.WebviewWindow.getByLabel('preview');
+        return child ? child.close() : Promise.resolve({ ok: true });
+      },
+      isWindowOpen: () => Promise.resolve(!!(windows && windows.WebviewWindow && windows.WebviewWindow.getByLabel('preview'))),
+      onFromWindow: (callback) => subscribe('preview:fromWindow', 'preview:fromWindow', callback),
+      onClosed: (callback) => subscribe('preview:closed', 'preview:closed', callback),
+      onUpdate: (callback) => subscribe('preview:update', 'preview:update', callback)
     },
     checks: {
-      open: () => Promise.resolve(false), update: () => Promise.resolve(false),
-      getData: () => Promise.resolve(null), requestRescan: () => Promise.resolve(false),
-      gotoIssue: () => Promise.resolve(false), onUpdate: () => {}, onRescan: () => {}, onGoto: () => {}
+      open: async (payload) => {
+        checksPayload = payload || null;
+        await call('set_checks_payload', { payload: checksPayload });
+        return !!openChild('checks', 'Checks — ChoTenEditor', 'checks.html', 1100, 780, 720, 420);
+      },
+      update: async (payload) => {
+        checksPayload = payload || null;
+        await call('set_checks_payload', { payload: checksPayload });
+        if (events && events.emit) await events.emit('checks:update', checksPayload);
+        return { ok: true };
+      },
+      getData: () => call('get_checks_payload'),
+      requestRescan: () => call('request_checks_rescan'),
+      gotoIssue: (issue) => call('checks_goto_issue', { issue: issue || {} }),
+      onUpdate: (callback) => subscribe('checks:update', 'checks:update', callback),
+      onRescan: (callback) => subscribe('checks:rescan', 'checks:rescan', callback),
+      onGoto: (callback) => subscribe('checks:goto', 'checks:goto', callback)
     },
     remote: {
-      startServer: () => Promise.reject(new Error('Remote mode is not migrated to Tauri yet')),
-      stopServer: () => Promise.resolve(), getServerStatus: () => Promise.resolve({ state: 'offline' }),
-      confirmClient: () => Promise.resolve(), rejectClient: () => Promise.resolve(),
-      setClientPermission: () => Promise.resolve(), setClientFilePermission: () => Promise.resolve(),
-      disconnectClient: () => Promise.resolve(), disconnectAll: () => Promise.resolve(),
-      applyApprovedWrite: () => Promise.resolve(), notifyFileChangeRejected: () => Promise.resolve(),
-      applyApprovedDelete: () => Promise.resolve(), notifyFileDeleteRejected: () => Promise.resolve(),
-      connectToServer: () => Promise.reject(new Error('Remote mode is not migrated to Tauri yet')),
-      disconnectFromServer: () => Promise.resolve(), getClientStatus: () => Promise.resolve({ state: 'offline' }),
-      requestFileRead: () => Promise.resolve(), requestFileWrite: () => Promise.resolve(),
-      requestFileList: () => Promise.resolve(), requestFileDelete: () => Promise.resolve(),
-      notifyEditingStart: () => Promise.resolve(), notifyEditingEnd: () => Promise.resolve(),
-      requestEditingList: () => Promise.resolve([]), onEvent: () => {}, removeEventListeners: () => {}
+      startServer: (opts) => call('remote_start_server', {
+        port: opts.port, password: opts.password, allowDifferentVersions: opts.allowDifferentVersions
+      }),
+      stopServer: () => call('remote_stop_server'),
+      getServerStatus: () => call('remote_server_status'),
+      confirmClient: (opts) => call('remote_confirm_client', { clientId: opts.clientId }),
+      rejectClient: (opts) => call('remote_reject_client', { clientId: opts.clientId }),
+      setClientPermission: (opts) => call('remote_set_client_permission', { clientId: opts.clientId, permission: opts.permission }),
+      setClientFilePermission: (opts) => call('remote_set_client_file_permission', { clientId: opts.clientId, filePath: opts.filePath, permission: opts.permission }),
+      disconnectClient: (opts) => call('remote_disconnect_client', { clientId: opts.clientId }),
+      disconnectAll: () => call('remote_disconnect_all'),
+      applyApprovedWrite: (opts) => call('remote_apply_approved_write', { clientId: opts.clientId, filePath: opts.filePath, content: opts.content }),
+      notifyFileChangeRejected: (opts) => call('remote_notify_write_rejected', { clientId: opts.clientId, filePath: opts.filePath }),
+      applyApprovedDelete: (opts) => call('remote_apply_approved_delete', { clientId: opts.clientId, filePath: opts.filePath }),
+      notifyFileDeleteRejected: (opts) => call('remote_notify_delete_rejected', { clientId: opts.clientId, filePath: opts.filePath }),
+      connectToServer: (opts) => call('remote_connect_to_server', {
+        host: opts.host, port: opts.port, password: opts.password, version: opts.version
+      }),
+      disconnectFromServer: () => call('remote_disconnect_from_server'),
+      getClientStatus: () => call('remote_client_status'),
+      requestFileRead: (opts) => call('remote_request_file_read', { filePath: opts.filePath }),
+      requestFileWrite: (opts) => call('remote_request_file_write', { filePath: opts.filePath, content: opts.content }),
+      requestFileList: (opts) => call('remote_request_file_list', { dirPath: opts.dirPath }),
+      requestFileDelete: (opts) => call('remote_request_file_delete', { filePath: opts.filePath }),
+      notifyEditingStart: (opts) => call('remote_notify_editing_start', { filePath: opts.filePath }),
+      notifyEditingEnd: (opts) => call('remote_notify_editing_end', { filePath: opts.filePath }),
+      requestEditingList: () => call('remote_request_editing_list'),
+      onEvent: (callback) => subscribe('remote:event', 'remote:event', (payload) => callback(payload.type, payload.data)),
+      removeEventListeners: () => {
+        const unlisten = listeners.get('remote:event');
+        if (unlisten) unlisten();
+        listeners.delete('remote:event');
+      }
     },
     ai: {
       getUserDataPath: () => call('user_data_path'),
       loadPrompts: () => fsCall('load_prompts'),
       saveUserPrompt: (name, content) => fsCall('save_user_prompt', { name, content }),
       deleteUserPrompt: (name) => fsCall('delete_user_prompt', { name }),
-      chat: () => Promise.reject(new Error('AI bridge is not migrated to Tauri yet')),
-      onChunk: () => {}, onDone: () => {}, onError: () => {}, removeListeners: () => {}
+      chat: (config, messages) => call('ai_chat', {
+        endpoint: config.endpoint, model: config.model, apiKey: config.apiKey,
+        messages: messages, maxTokens: config.maxTokens,
+        temperature: config.temperature, systemPrompt: config.systemPrompt
+      }),
+      onChunk: (callback) => subscribe('ai:chunk', 'ai:chunk', callback),
+      onDone: (callback) => subscribe('ai:done', 'ai:done', callback),
+      onError: (callback) => subscribe('ai:error', 'ai:error', callback),
+      removeListeners: () => ['ai:chunk', 'ai:done', 'ai:error'].forEach(function (key) {
+        const unlisten = listeners.get(key);
+        if (unlisten) unlisten();
+        listeners.delete(key);
+      })
     }
   };
 
-  window.electronAPI = api;
-  window.testAPI = { test: () => 'Tauri API working' };
-  console.info('[TAURI] compatibility bridge ready');
+  window.tauriAPI = api;
+  console.info('[TAURI] desktop API ready');
 })();
